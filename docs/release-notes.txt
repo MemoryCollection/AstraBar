@@ -1,0 +1,35 @@
+星坞（AstraBar）免安装版  v0.1.0
+
+运行：双击 astrabar.exe
+退出：Ctrl+Alt+O（或托盘右键菜单）
+
+────────────────────────────────
+文件说明
+  astrabar.exe              主程序：托盘 / Dock / 顶部胶囊 / 开始菜单
+  astrabar-settings.exe     设置窗口
+  astrabar-quick-panel.exe  快速设置（亮度 / 音量 / 电源模式 / Wi-Fi）
+  astrabar-mail-app.exe     邮箱窗口
+  astrabar-mail-watch.exe   邮件后台监听（由主程序自动拉起，不用手动开）
+  astrabar-guard.exe        守护进程（异常退出后恢复任务栏）
+  data\                     配置与数据目录（首次运行自动生成，本包内为空）
+
+────────────────────────────────
+首次使用
+1. 打开设置，按需开启天气 / 邮箱 / 剪贴板模块。
+2. 天气：自备和风天气凭据（kid / sub + Ed25519 密钥对），
+   在「设置 → 天气」里填写并生成密钥对，按提示把公钥上传到和风控制台。
+3. 邮箱：在「设置 → 邮箱」添加 IMAP 账号（授权码方式）。
+4. 翻译：需要在 data\translate.json 填百度翻译 appid / secret。
+
+────────────────────────────────
+运行环境
+- Windows 10 / 11 64 位。
+- 设置、快速设置、邮箱窗口依赖 WebView2 运行时：
+  Windows 11 自带；Windows 10 若这三个窗口白屏，请安装
+  Microsoft Edge WebView2 Runtime。
+
+────────────────────────────────
+注意
+- 首次运行会收起系统任务栏并接管工作区，退出时自动还原。
+  如果程序被强杀，重新运行 astrabar.exe 或 astrabar-guard.exe 即可恢复。
+- 本包不包含任何账号、密钥等个人凭据，全部由首次运行时自行填写。

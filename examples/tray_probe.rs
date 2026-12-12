@@ -1,9 +1,15 @@
-//! 手工排查工具（不参与 CI）：
-//! - `dump_tray_entries`：当前托盘表的 pid / 归属主实例
-//! - `decode_real_avatars`：用真实快照头像验证 GDI+ 解码（Dock 换图标前的那一步）
+//! 托盘 / 微信头像手工排查工具（不参与测试，`cargo test` 不会碰到它）。
+//!
+//! 三项探针：
+//! - `tray`：当前托盘表每一项的 pid、归属主实例、hwnd、uid、exe、tooltip
+//! - `wechat`：微信主进程与子进程的归属关系（验证 `canonical_pid` 归到主实例）
+//! - `avatars`：用真实快照头像验证 GDI+ 解码（解不出就退回 exe 图标，Dock 上是白底蓝窗）
 //!
 //! ```text
-//! cargo test --test tray_probe -- --ignored --nocapture
+//! cargo run --example tray_probe              # 三项全跑
+//! cargo run --example tray_probe -- tray      # 只跑托盘表
+//! cargo run --example tray_probe -- wechat    # 只跑微信进程归属
+//! cargo run --example tray_probe -- avatars   # 只验证头像解码
 //! ```
 
 use std::path::PathBuf;
@@ -11,8 +17,26 @@ use std::path::PathBuf;
 use astrabar::core::tray::{appicon, tray_enum, tray_registry};
 use astrabar::core::wechat::{avatar, launch};
 
-#[test]
-#[ignore]
+fn main() {
+    match std::env::args().nth(1).as_deref() {
+        None | Some("all") => {
+            dump_tray_entries();
+            println!();
+            dump_wechat_pids();
+            println!();
+            decode_real_avatars();
+        }
+        Some("tray") => dump_tray_entries(),
+        Some("wechat") => dump_wechat_pids(),
+        Some("avatars") => decode_real_avatars(),
+        Some(other) => {
+            eprintln!("未知子命令：{other}");
+            eprintln!("用法：cargo run --example tray_probe -- [tray|wechat|avatars|all]");
+            std::process::exit(2);
+        }
+    }
+}
+
 fn dump_tray_entries() {
     let apps = tray_enum::enumerate(32);
     println!("tray_enum 托盘项 {} 个", apps.len());
@@ -48,8 +72,6 @@ fn dump_tray_entries() {
 }
 
 /// 微信主实例 + 子进程的归属关系：验证 canonical_pid 把子进程归到主实例。
-#[test]
-#[ignore]
 fn dump_wechat_pids() {
     println!("主实例：{:?}", launch::live_wechat_pids());
     let out = std::process::Command::new("tasklist")
@@ -75,8 +97,6 @@ fn dump_wechat_pids() {
 }
 
 /// 真实快照头像能不能解出 RGBA：解不出就会退回 exe 图标，Dock 上看到的是白底蓝窗。
-#[test]
-#[ignore]
 fn decode_real_avatars() {
     let root = PathBuf::from(
         std::env::var("ASTRABAR_WECHAT_FILES")
