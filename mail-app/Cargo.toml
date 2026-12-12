@@ -1,0 +1,18 @@
+[package]
+name = "astrabar-mail-app"
+version = "0.1.0"
+edition = "2021"
+description = "星坞邮箱窗口：按需拉起，按 UID 抓单封邮件显示，关闭即释放"
+publish = false
+
+[[bin]]
+name = "astrabar-mail-app"
+path = "src/main.rs"
+
+[dependencies]
+astrabar = { path = ".." }
+# Dioxus 桌面渲染走系统 WebView2：中文与字体交给浏览器引擎，无需手动加载字体。
+dioxus = { version = "0.7.10", features = ["desktop"] }
+# 打开邮件后把 IMAP \Seen 回写丢到阻塞线程池，UI 不等待网络。
+tokio = { version = "1.54", features = ["rt"] }
+serde_json = "1"

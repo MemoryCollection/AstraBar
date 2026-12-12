@@ -1,0 +1,44 @@
+//! 常规页：系统开关、胶囊模块、托盘协议、界面缩放。
+
+use dioxus::prelude::*;
+
+use crate::components::{btn, hint, section, toggle};
+use crate::state::SettingsState;
+
+pub fn view() -> Element {
+    let mut st = use_context::<Signal<SettingsState>>();
+    let s = st.read();
+    let winkey = s.general.takeover_win_key;
+    let weather = s.modules.weather;
+    let mail = s.modules.mail;
+    let dpi = s.general.settings_follow_system_dpi;
+    let hover = s.general.hover_mode.clone();
+    drop(s);
+
+    rsx! {
+        {section("系统", rsx! {
+            {toggle("接管 Win 键", "单独按 Win 打开开始菜单，组合键照常", winkey,
+                move |_| { let mut s = st.write(); s.general.takeover_win_key = !s.general.takeover_win_key; })}
+        })}
+        {section("顶部胶囊模块", rsx! {
+            {toggle("天气", "首行显示天气芯片", weather,
+                move |_| { let mut s = st.write(); s.modules.weather = !s.modules.weather; })}
+            {toggle("邮箱", "有未读时首行显示邮箱芯片", mail,
+                move |_| { let mut s = st.write(); s.modules.mail = !s.modules.mail; })}
+        })}
+        {section("托盘悬停协议", rsx! {
+            {hint("v3 无坐标；v4 带坐标并补发离开事件，默认 v4。微信 4.x 用 v4；Qt 微信浮窗异常时切回 v3。")}
+            div { class: "row",
+                {btn("v3", hover == "legacy", false, move |_| st.write().general.hover_mode = "legacy".into())}
+                {btn("v4", hover == "orbit", false, move |_| st.write().general.hover_mode = "orbit".into())}
+            }
+        })}
+        {section("界面缩放", rsx! {
+            {toggle("跟随系统缩放", "开启后设置窗口按 Windows 显示缩放一起放大", dpi,
+                move |_| { let mut s = st.write(); s.general.settings_follow_system_dpi = !s.general.settings_follow_system_dpi; })}
+        })}
+        {section("关于", rsx! {
+            {hint("星坞（AstraBar）· 低占用的桌面能力层。")}
+        })}
+    }
+}

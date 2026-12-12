@@ -1,0 +1,89 @@
+[package]
+name = "astrabar"
+version = "0.1.0"
+edition = "2021"
+description = "星坞（AstraBar）：桌面底层能力库，系统托盘、任务栏控制、天气与邮箱数据层（UI 无关）"
+
+[lib]
+name = "astrabar"
+path = "src/lib.rs"
+
+[[bin]]
+name = "astrabar"
+path = "src/bin/astrabar/main.rs"
+
+[[bin]]
+name = "astrabar-guard"
+path = "src/bin/guard/main.rs"
+
+[[bin]]
+name = "astrabar-mail-watch"
+path = "src/bin/mail-watch/main.rs"
+
+[workspace]
+# mail-app 与 settings-ui 都用 Dioxus/WebView2，合并 workspace 共享依赖缓存。
+members = ["mail-app", "settings-ui", "quick-panel"]
+resolver = "2"
+
+[build-dependencies]
+embed-resource = "3.0"
+
+[dependencies]
+windows = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_GdiPlus",
+    "Win32_Graphics_Dwm",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Controls",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Shell",
+    # UWP/包应用的图标与 AUMID：shell:AppsFolder 解析（PIDL）需 Common，
+    # 窗口属性取 AUMID 需 PropertiesSystem，进程 AUMID 需 Appx。
+    "Win32_UI_Shell_Common",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_Storage_Packaging_Appx",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_System_SystemInformation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Registry",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Shutdown",
+    "Win32_UI_Accessibility",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_Ime",
+    # 快速设置面板：音量（Core Audio COM）、亮度（WMI + DDC/CI）、电源、Wi-Fi。
+    "Win32_Media_Audio_Endpoints",
+    "Win32_System_Ole",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_System_Wmi",
+    "Win32_System_Power",
+    "Win32_Devices_Display",
+    "Win32_NetworkManagement_WiFi",
+    "Win32_NetworkManagement_Ndis",
+] }
+# 天气数据层（后台线程，不进 UI 热路径）
+ureq = { version = "2.12.1", default-features = true }
+serde_json = "1"
+chrono = "0.4"
+ed25519-compact = { version = "2", default-features = true }
+base64 = "0.22"
+# 配置序列化（落盘格式由 UI 层决定）
+serde = { version = "1", features = ["derive"] }
+# 邮箱 IMAP IDLE 收信
+imap = "2.4.1"
+mail-parser = { version = "1.0.4", features = ["full_encoding"] }
+native-tls = "0.2"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true

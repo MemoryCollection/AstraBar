@@ -1,0 +1,31 @@
+[package]
+name = "astrabar-settings-ui"
+version = "0.1.0"
+edition = "2021"
+description = "星坞设置窗口（Dioxus/WebView2 独立子进程）"
+publish = false
+
+[[bin]]
+name = "astrabar-settings"
+path = "src/main.rs"
+
+[dependencies]
+astrabar = { path = ".." }
+# Dioxus 桌面渲染：中文/字体/输入框交给 WebView2，不再依赖 gpuikit+skia。
+dioxus = { version = "0.7.10", features = ["desktop"] }
+# 后台测试/定位放阻塞线程池；Signal 只在 UI 任务里写。
+tokio = { version = "1.54", features = ["rt"] }
+serde_json = "1"
+# 微信快照列表里的头像缩略图：直接把快照里的图片转成 data URL。
+base64 = "0.22"
+windows = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_Controls_Dialogs",
+    "Win32_System_Com",
+] }
