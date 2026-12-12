@@ -12,8 +12,9 @@ impl CapsuleWindow {
             format!("{temp}°")
         };
         // 未读数由独立监听进程推送；主程序不再持有邮件快照。
+        // 无未读时只留图标不显示 0，和剪贴板芯片保持一致。
         let unread = shared.mail_unread;
-        let mail_text = unread.to_string();
+        let mail_text = if unread > 0 { unread.to_string() } else { String::new() };
 
         // (文案, 字体, 颜色, 所属模块, 图标, 图标底色)
         let mut pieces: Vec<(
@@ -38,9 +39,8 @@ impl CapsuleWindow {
                 0xFFF5A623,
             ));
         }
-        // 展开后邮箱芯片始终可见；收起态只在确实有未读时露出，避免空图标占位。
-        let mail_visible = self.modules.contains(&CapsuleModule::Mail)
-            && (self.expanded || unread > 0);
+        // 邮箱芯片常驻：只要模块开启，收起态也显示图标（无未读时不带数字）。
+        let mail_visible = self.modules.contains(&CapsuleModule::Mail);
         if mail_visible {
             pieces.push((
                 mail_text,

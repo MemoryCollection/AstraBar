@@ -185,6 +185,7 @@ impl DockConfig {
 pub struct StartPin {
     pub name: String,
     pub path: String,
+    pub run_as_admin: bool,
 }
 
 pub fn load_start_pins() -> Vec<StartPin> {
@@ -198,7 +199,8 @@ pub fn load_start_pins() -> Vec<StartPin> {
                 .filter_map(|v| {
                     let name = v.get("name")?.as_str()?.to_string();
                     let path = v.get("path")?.as_str()?.to_string();
-                    (!path.trim().is_empty()).then_some(StartPin { name, path })
+                    let run_as_admin = v.get("run_as_admin").and_then(|b| b.as_bool()).unwrap_or(false);
+                    (!path.trim().is_empty()).then_some(StartPin { name, path, run_as_admin })
                 })
                 .collect()
         })
@@ -207,7 +209,7 @@ pub fn load_start_pins() -> Vec<StartPin> {
 
 pub fn save_start_pins(pins: &[StartPin]) -> Result<(), String> {
     let text = serde_json::to_string_pretty(&serde_json::json!({
-        "pins": pins.iter().map(|p| serde_json::json!({"name": p.name, "path": p.path})).collect::<Vec<_>>(),
+        "pins": pins.iter().map(|p| serde_json::json!({"name": p.name, "path": p.path, "run_as_admin": p.run_as_admin})).collect::<Vec<_>>(),
     }))
     .map_err(|e| e.to_string())?;
     write_json(config_path_for("start-menu.json"), &text)

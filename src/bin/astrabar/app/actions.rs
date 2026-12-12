@@ -49,7 +49,11 @@ impl AppState {
             start_menu::StartClick::ToggleAll => self.start_menu.toggle_all(),
             start_menu::StartClick::Pin(index) => {
                 if let Some(pin) = self.start_cfg.pins.get(index) {
-                    shell_open(&pin.path, None);
+                    if pin.run_as_admin {
+                        shell_open_admin(&pin.path);
+                    } else {
+                        shell_open(&pin.path, None);
+                    }
                 }
                 self.start_menu.hide();
             }

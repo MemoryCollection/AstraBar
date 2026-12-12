@@ -324,11 +324,25 @@ pub fn add_pin_path(mut st: Signal<SettingsState>, path: PathBuf) {
     let name = target.file_stem()
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| path.clone());
-    s.start_pins.push(crate::config::StartPin { name, path });
+    let run_as_admin = s.start_admin_next;
+    s.start_pins.push(crate::config::StartPin { name, path, run_as_admin });
     s.start_status = match config::save_start_pins(&s.start_pins) {
-        Ok(()) => "已添加到开始菜单".into(),
+        Ok(()) => if run_as_admin {
+            "已添加到开始菜单（管理员权限）".into()
+        } else {
+            "已添加到开始菜单".into()
+        },
         Err(e) => format!("保存失败：{e}"),
     };
+}
+
+/// 切换某个固定项的「以管理员身份运行」标记并落盘。
+pub fn toggle_pin_admin(mut st: Signal<SettingsState>, i: usize) {
+    let mut s = st.write();
+    if let Some(pin) = s.start_pins.get_mut(i) {
+        pin.run_as_admin = !pin.run_as_admin;
+        let _ = config::save_start_pins(&s.start_pins);
+    }
 }
 
 pub fn move_pin(mut st: Signal<SettingsState>, i: usize, delta: isize) {

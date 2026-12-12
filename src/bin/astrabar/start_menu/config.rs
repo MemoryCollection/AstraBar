@@ -1,10 +1,12 @@
 use super::*;
 
 /// 一个固定到开始菜单的快捷方式。path 可以是 exe 或 .lnk，直接用 ShellExecuteW 启动。
+/// run_as_admin 为真时用 "runas" 动词提权启动（触发 UAC）；旧配置缺省为普通启动。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StartPin {
     pub name: String,
     pub path: String,
+    pub run_as_admin: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -28,7 +30,8 @@ impl StartConfig {
                     .filter_map(|v| {
                         let name = v.get("name")?.as_str()?.to_string();
                         let path = v.get("path")?.as_str()?.to_string();
-                        (!path.trim().is_empty()).then_some(StartPin { name, path })
+                        let run_as_admin = v.get("run_as_admin").and_then(Value::as_bool).unwrap_or(false);
+                        (!path.trim().is_empty()).then_some(StartPin { name, path, run_as_admin })
                     })
                     .collect()
             })
@@ -43,7 +46,7 @@ impl StartConfig {
         }
         let text = serde_json::to_string_pretty(&serde_json::json!({
             "pins": self.pins.iter().map(|p| serde_json::json!({
-                "name": p.name, "path": p.path,
+                "name": p.name, "path": p.path, "run_as_admin": p.run_as_admin,
             })).collect::<Vec<_>>(),
         }))
         .map_err(|e| e.to_string())?;

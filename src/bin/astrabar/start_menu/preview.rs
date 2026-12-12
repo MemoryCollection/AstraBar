@@ -22,7 +22,7 @@ fn preview_start_menu() {
         ("命令行", r"C:\Windows\System32\cmd.exe"),
     ];
     let pins: Vec<StartPin> =
-        sample.iter().map(|(name, path)| StartPin { name: name.to_string(), path: path.to_string() }).collect();
+        sample.iter().map(|(name, path)| StartPin { name: name.to_string(), path: path.to_string(), run_as_admin: false }).collect();
 
     let mut win = StartMenuWindow {
         // 预览不建窗口：Canvas 只需要 DIB，present 会因空 hwnd 失败但不影响取像素。
@@ -59,7 +59,7 @@ fn preview_start_menu() {
     win.pins = full
         .iter()
         .enumerate()
-        .map(|(i, path)| StartPin { name: format!("示例 {i}"), path: path.to_string() })
+        .map(|(i, path)| StartPin { name: format!("示例 {i}"), path: path.to_string(), run_as_admin: false })
         .collect();
     win.hover = Some(Hit::Pin(5));
     win.rebuild_hits();

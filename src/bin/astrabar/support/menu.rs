@@ -109,6 +109,23 @@ pub fn shell_open(target: &str, params: Option<&str>) {
     };
 }
 
+/// 以管理员权限启动固定项：ShellExecuteW 的 "runas" 动词会弹 UAC 提权。
+/// 用户拒绝提权时 ShellExecuteW 返回错误码，这里不打扰 UI，静默失败即可。
+pub fn shell_open_admin(target: &str) {
+    let file: Vec<u16> = target.encode_utf16().chain(std::iter::once(0)).collect();
+    let verb: Vec<u16> = "runas".encode_utf16().chain(std::iter::once(0)).collect();
+    let _ = unsafe {
+        ShellExecuteW(
+            None,
+            PCWSTR(verb.as_ptr()),
+            PCWSTR(file.as_ptr()),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        )
+    };
+}
+
 /// 显示桌面：Explorer 自己的 Shell_TrayWnd 收到 WM_COMMAND 0x520 即切换桌面。
 /// 直接模拟 Win+D 会被输入法/焦点状态干扰，这里优先走 Explorer。
 pub fn show_desktop() {

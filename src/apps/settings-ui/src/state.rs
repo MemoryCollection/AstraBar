@@ -79,6 +79,8 @@ pub struct SettingsState {
     pub wifi_bind_location: String,
     pub mail_status: String,
     pub start_status: String,
+    /// 添加新固定项时是否勾选「以管理员身份运行」。
+    pub start_admin_next: bool,
     pub mail_form_open: bool,
     pub combo_expanded: bool,
     pub editing_id: Option<String>,
@@ -139,6 +141,7 @@ impl SettingsState {
             wifi_bind_location: String::new(),
             mail_status: String::new(),
             start_status: String::new(),
+            start_admin_next: false,
             mail_form_open: false,
             combo_expanded: false,
             editing_id: None,
