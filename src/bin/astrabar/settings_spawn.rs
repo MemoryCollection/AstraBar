@@ -33,14 +33,11 @@ fn settings_exe() -> PathBuf {
     if exe.exists() {
         return exe;
     }
-    // 开发期：workspace 的 target/debug 或 target/release 同级目录。
-    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap_or_else(|| std::path::Path::new("."))
+    // 开发期：workspace 产物在仓库根 target/<profile> 下。
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("target")
         .join(if cfg!(debug_assertions) { "debug" } else { "release" })
-        .join("astrabar-settings.exe");
-    dev
+        .join("astrabar-settings.exe")
 }
 
 /// 启动设置窗口：已打开则唤醒置前，否则拉起子进程。

@@ -56,8 +56,6 @@ fn panel_exe() -> PathBuf {
         return exe;
     }
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap_or_else(|| std::path::Path::new("."))
         .join("target")
         .join(if cfg!(debug_assertions) { "debug" } else { "release" })
         .join("astrabar-quick-panel.exe")

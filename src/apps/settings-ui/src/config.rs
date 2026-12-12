@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use astrabar::core::support::{atomic_write_text, data_path};
+use astrabar::core::support::{atomic_write_text, data_path, source_data_path};
 use astrabar::core::weather::QWeatherConfig;
 
 /// 配置文件：exe 同目录 data/ 优先，开发期回退源码根 data/。
@@ -12,12 +12,7 @@ pub fn config_path_for(name: &str) -> PathBuf {
     if deployed.exists() {
         return deployed;
     }
-    let dev = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap_or_else(|| Path::new("."))
-        .join("data")
-        .join(name);
-    if dev.exists() {
+    if let Some(dev) = source_data_path(name) {
         return dev;
     }
     deployed

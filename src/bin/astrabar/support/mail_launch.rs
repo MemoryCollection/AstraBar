@@ -16,14 +16,9 @@ fn sibling_exe(name: &str) -> Option<PathBuf> {
     if candidate.exists() {
         return Some(candidate);
     }
-    // 开发期：mail-app 是独立 workspace，产物在 mail-app/target/release；
-    // watch/guard 已并入根 crate，产物在根 target。
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent()?.to_path_buf();
+    // 开发期回退：workspace 产物统一在仓库根 target/<profile> 下。
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let profile = if cfg!(debug_assertions) { "debug" } else { "release" };
-    let dev_app = root.join("mail-app").join("target").join(profile).join(name);
-    if dev_app.exists() {
-        return Some(dev_app);
-    }
     let dev = root.join("target").join(profile).join(name);
     dev.exists().then_some(dev)
 }
@@ -113,7 +108,7 @@ fn spawn_watch() {
         CreateProcessW, CREATE_NO_WINDOW, PROCESS_INFORMATION, STARTUPINFOW,
     };
     let mut cmd: Vec<u16> = format!("\"{}\"\0", exe.to_string_lossy()).encode_utf16().collect();
-    let mut si = STARTUPINFOW::default();
+    let si = STARTUPINFOW::default();
     let mut pi = PROCESS_INFORMATION::default();
     let ok = unsafe {
         CreateProcessW(

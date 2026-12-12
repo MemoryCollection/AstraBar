@@ -24,6 +24,15 @@ pub fn data_path(name: &str) -> PathBuf {
     exe_dir().join("data").join(name)
 }
 
+/// 源码根 `data/` 下的文件（开发期回退用；不存在返回 None）。
+///
+/// 宏在编译主 crate 时展开，值恒为仓库根，与调用方在目录树里第几层无关。
+/// 因此 `src/apps/` 下的子进程 crate 直接调这里，不用自己数 `.parent()`。
+pub fn source_data_path(name: &str) -> Option<PathBuf> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data").join(name);
+    path.exists().then_some(path)
+}
+
 /// 命名互斥体守卫：进程存活期间持有，退出自动释放。
 /// 用于邮箱/设置等子进程防止多开；拿不到时调用方直接退出即可。
 pub struct SingleInstanceGuard(HANDLE);

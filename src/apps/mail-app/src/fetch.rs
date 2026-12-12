@@ -4,7 +4,7 @@
 use astrabar::core::config::MailAccount;
 use astrabar::core::mail::mail::watch::select_uidvalidity;
 use astrabar::core::mail::{connect, fetch_since, set_seen, MailMessage};
-use astrabar::core::support::data_path;
+use astrabar::core::support::{data_path, source_data_path};
 use astrabar::core::translate::{translate, TranslateConfig};
 
 /// 默认只拉最近 3 天；点「加载更多」才扩大范围。
@@ -295,13 +295,11 @@ pub(crate) fn mark_seen_remote(account: &MailAccount, uid: u32, read: bool) -> R
 fn load_accounts() -> Vec<MailAccount> {
     let path = data_path("mail-accounts.json");
     let text = std::fs::read_to_string(&path).or_else(|_| {
-        // 开发期 exe 在 mail-app/target 下，没有同目录 data；回退到仓库根。
-        let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap_or_else(|| std::path::Path::new("."))
-            .join("data")
-            .join("mail-accounts.json");
-        std::fs::read_to_string(source)
+        // 开发期 exe 在 target/ 下，没有同目录 data；回退到源码根。
+        match source_data_path("mail-accounts.json") {
+            Some(source) => std::fs::read_to_string(source),
+            None => std::fs::read_to_string(&path),
+        }
     });
     let Ok(text) = text else {
         return Vec::new();
