@@ -8,5 +8,5 @@ data/
 # vendor 下的第三方仓库各自带 .git，仅作本地参考，不入库
 vendor/
 
-# 正式发布目录：由 publish.cmd 从 target/release 收集，产物不入库
+# 部署产物统一输出到 D:\AstraBar（仓库外）；此处仅防御旧的仓库内 dist 目录
 /dist/
