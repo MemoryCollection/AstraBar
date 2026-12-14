@@ -7,13 +7,11 @@
     type="win32"
   />
   <description>AstraBar</description>
-  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
-    <security>
-      <requestedPrivileges>
-        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
-      </requestedPrivileges>
-    </security>
-  </trustInfo>
+  <!-- 刻意不声明 requireAdministrator：该 manifest 由 build.rs 链接到本 package
+       的全部 bin（主程序/guard/mail-watch）。加载器层的 requireAdministrator 会让
+       CreateProcess 对它们一律返回 ERROR_ELEVATION_REQUIRED(740)，而自启/guard/子进程
+       走的都是 CreateProcess。提权改由程序入口 self_elevate() 用 ShellExecute("runas")
+       完成（只对主程序），子进程靠继承 High token。DPI 声明保留。 -->
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>
       <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness>

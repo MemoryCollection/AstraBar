@@ -31,6 +31,23 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
+    // 提权自检：exe 本身是 asInvoker（否则自启/guard 走 CreateProcess 会 740 闪退）。
+    // 只有用户双击这条路径靠这里的 ShellExecute("runas") 弹 UAC 把自己提成 High；
+    // 提权后的进程再用 CreateProcess 拉子进程，子进程继承 High token，无需各自提权。
+    // 必须放在抢单实例锁之前：当前 Medium 进程不能占着锁退出，否则提权后的新进程抢不到。
+    // 放在 wechat-launch / bench 早退之后：那两个分支不需要提权，且要保留原始参数语义。
+    match astrabar::core::system::elevation::ensure_elevated() {
+        Ok(astrabar::core::system::elevation::Elevated::Already) => {}
+        // 已拉起提权实例：当前进程立刻退出，把舞台交给 High 进程。
+        Ok(astrabar::core::system::elevation::Elevated::Relaunched) => return Ok(()),
+        // UAC 被拒或不支持提权：继续以 Medium 跑仍会被 UIPI 拦，放弃启动。
+        Ok(astrabar::core::system::elevation::Elevated::Declined) => {
+            eprintln!("AstraBar 需要管理员权限（UAC 被拒或环境不支持）");
+            return Err("elevation required".into());
+        }
+        Err(e) => return Err(e.into()),
+    }
+
     // 单实例互斥体必须在所有副作用之前抢：否则第二个进程会先隐藏任务栏、
     // 抢走托盘托管和 Dock，再退出时会把第一个实例的界面一起搞乱。
     let _main_mutex = match MainMutex::acquire() {
@@ -142,6 +159,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         clipboard_notice_until: Instant::now(),
         modules: modules.clone(),
         capsule_font_scale: settings::load_capsule_font_scale(),
+        ui_theme: settings::load_ui_theme(),
     };
 
     let weather_tx = tx.clone();
@@ -154,6 +172,14 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
             let _ = notice_tx.send(UiEvent::Notice(notice));
         },
     )?;
+
+    // 日历：启动时后台同步一次飞书日程/任务写缓存，不阻塞启动；提醒由主循环定时读缓存判定。
+    if astrabar::core::calendar::store::load_config().enabled {
+        std::thread::spawn(|| {
+            let cache = astrabar::core::calendar::sync_once();
+            astrabar::core::support::debug(&format!("calendar sync: {}", cache.status));
+        });
+    }
 
     // IMAP 连接与邮件正文都在独立进程；主程序只监听 IPC 通知。
     let mail_bridge = MailBridge::start(tx.clone());
@@ -179,11 +205,15 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let first_dock = docks.first().map(|d| d.hwnd);
 
     // 启动时先按 settings.json 定悬停策略，避免前 2 秒仍用默认原版。
+    // 明暗在绘制前定好：system 模式此刻读一次系统主题，之后随设置文件热加载。
+    palette::set_light(settings::load_color_mode().is_light());
     set_hover_mode(settings::load_hover_mode());
     let capsule_style = settings::load_capsule_style();
     let capsule_x = primary.left + (primary.width() - capsule_metrics.capsule_width) / 2;
     let capsule_y = match capsule_style {
-        settings::CapsuleStyle::Sticky => primary.top - CAPSULE_STICKY_OVERSCAN,
+        settings::CapsuleStyle::Sticky => {
+            primary.top - capsule_sticky_overscan(capsule_metrics.scale)
+        }
         settings::CapsuleStyle::Capsule => {
             primary.top + capsule_metrics.px(DESIGN_CAPSULE_TOP_GAP)
         }
@@ -315,6 +345,8 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         dock_stamp: file_stamp(&dock_config::DockConfig::path()),
         weather_stamp: file_stamp(&weather::config_path()),
         last_config_check: Instant::now(),
+        // 延后 30 秒首次检查：给启动同步线程留出拉取时间。
+        last_calendar_check: Instant::now(),
         last_generation,
         last_clock_secs: now.timestamp(),
     };

@@ -4,7 +4,9 @@
 pub mod audio;
 pub mod autostart;
 pub mod brightness;
+pub mod child_job;
 pub mod com;
+pub mod elevation;
 pub mod hotkey;
 pub mod power;
 pub mod taskbar;
