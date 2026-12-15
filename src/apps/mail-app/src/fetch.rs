@@ -6,6 +6,7 @@ use astrabar::core::mail::mail::watch::select_uidvalidity;
 use astrabar::core::mail::{connect, fetch_since, set_seen, MailMessage};
 use astrabar::core::support::{data_path, source_data_path};
 use astrabar::core::translate::{translate, TranslateConfig};
+use astrabar::mail_ipc::WatchStatusFile;
 
 /// 默认只拉最近 3 天；点「加载更多」才扩大范围。
 pub const DEFAULT_DAYS: i64 = 3;
@@ -17,6 +18,15 @@ const PAGE_LIMIT: usize = 300;
 pub struct ReadSyncJob {
     pub account: MailAccount,
     pub uid: u32,
+}
+
+/// 翻译任务：UI 线程只组装，网络请求交给 blocking 线程，长邮件不卡渲染。
+#[derive(Clone)]
+pub struct TranslateJob {
+    pub source: String,
+    pub from: String,
+    pub to: String,
+    pub cfg: TranslateConfig,
 }
 
 /// 邮箱窗口的全部可变状态。Dioxus 用 Signal<MailStore> 驱动重新渲染。
@@ -31,11 +41,17 @@ pub struct MailStore {
     /// 列表只显示未读邮件（手动开启，不影响已拉取范围）。
     pub unread_only: bool,
     pub status: String,
+    /// watch 进程写出的真实监听状态；进程退出后心跳过期，不能显示成“监听中”。
+    pub watch_status: WatchStatusFile,
     pub error: String,
     pub translated: String,
+    /// 译文是否占据正文位置；关掉后仍可看原文。
+    pub show_translation: bool,
     pub translate_status: String,
     /// UI 挂载/点击时取走并投递到后台线程的已读同步任务。
     pub pending_sync: Option<ReadSyncJob>,
+    /// 点击翻译时投递到后台线程的翻译任务。
+    pub pending_translate: Option<TranslateJob>,
 }
 
 impl MailStore {
@@ -43,12 +59,18 @@ impl MailStore {
         Self {
             error: msg.into(),
             days: DEFAULT_DAYS,
+            watch_status: WatchStatusFile::load(),
             ..Default::default()
         }
     }
 
     pub fn ok(&self) -> bool {
         self.error.is_empty()
+    }
+
+    /// UI 定时调用：重读 watch 心跳文件，心跳过期时状态会自动变成“监听未运行”。
+    pub fn refresh_watch_status(&mut self) {
+        self.watch_status = WatchStatusFile::load();
     }
 
     pub fn account(&self) -> Option<&MailAccount> {
@@ -104,6 +126,7 @@ impl MailStore {
             accounts,
             account_id: chosen_id,
             days: DEFAULT_DAYS,
+            watch_status: WatchStatusFile::load(),
             ..Default::default()
         };
         store.reload(Some(DEFAULT_DAYS));
@@ -139,6 +162,11 @@ impl MailStore {
             .map(|m| m.unread)
             .unwrap_or(false);
         self.selected_uid = Some(uid);
+        // 译文跟随邮件：换邮件就作废，避免旧译文串到新邮件上。
+        self.translated.clear();
+        self.show_translation = false;
+        self.translate_status.clear();
+        self.pending_translate = None;
         if !was_unread {
             return;
         }
@@ -174,7 +202,9 @@ impl MailStore {
         self.status = "正在拉取邮件…".into();
         self.error.clear();
         self.translated.clear();
+        self.show_translation = false;
         self.translate_status.clear();
+        self.pending_translate = None;
 
         let result = (|| -> Result<Vec<MailMessage>, String> {
             let mut session = connect(&account)
@@ -243,8 +273,11 @@ impl MailStore {
         }
     }
 
-    /// 把当前邮件译成中文/英文，自动判断方向。
+    /// 准备当前邮件的翻译任务；真正的网络请求由 UI 投递到 blocking 线程。
     pub fn translate_selected(&mut self) {
+        if self.translate_status == "翻译中…" {
+            return;
+        }
         let Some(message) = self.selected().cloned() else {
             self.translate_status = "请先选择一封邮件".into();
             return;
@@ -262,24 +295,51 @@ impl MailStore {
         } else {
             ("auto", "zh")
         };
+        self.translated.clear();
         self.translate_status = "翻译中…".into();
-        let mut pieces = Vec::new();
-        for chunk in chunk_utf8(&source, 5000) {
-            match translate(&chunk, from, to, &cfg) {
-                Ok(dst) => pieces.push(dst),
-                Err(e) => {
-                    self.translate_status = e;
-                    return;
-                }
+        self.pending_translate = Some(TranslateJob {
+            source,
+            from: from.into(),
+            to: to.into(),
+            cfg,
+        });
+    }
+
+    /// 后台翻译完成：只在这里写 UI 状态，成功后直接用译文替换正文显示。
+    pub fn finish_translate(&mut self, to: &str, result: Result<String, String>) {
+        match result {
+            Ok(text) => {
+                self.translate_status = if text.is_empty() {
+                    "没有可翻译的内容".into()
+                } else {
+                    format!("已翻译为{}", if to == "zh" { "中文" } else { "英文" })
+                };
+                self.translated = text;
+                self.show_translation = !self.translated.is_empty();
+            }
+            Err(e) => {
+                self.translated.clear();
+                self.show_translation = false;
+                self.translate_status = e;
             }
         }
-        self.translated = pieces.join("\n");
-        self.translate_status = if self.translated.is_empty() {
-            "没有可翻译的内容".into()
-        } else {
-            format!("已翻译为{}", if to == "zh" { "中文" } else { "英文" })
-        };
     }
+
+    /// 在译文与原文之间切换；没有译文时不改变状态。
+    pub fn toggle_translation_view(&mut self) {
+        if !self.translated.is_empty() {
+            self.show_translation = !self.show_translation;
+        }
+    }
+}
+
+/// 后台线程用的纯网络操作：按 UTF-8 边界分块，逐块翻译后按原顺序拼接。
+pub(crate) fn translate_text(job: TranslateJob) -> Result<String, String> {
+    let mut pieces = Vec::new();
+    for chunk in chunk_utf8(&job.source, 5000) {
+        pieces.push(translate(&chunk, &job.from, &job.to, &job.cfg)?);
+    }
+    Ok(pieces.join("\n"))
 }
 
 /// 后台线程用的纯网络操作：不碰 UI 状态。

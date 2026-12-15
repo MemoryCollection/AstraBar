@@ -7,7 +7,8 @@ pub mod server;
 
 pub use client::{post, post_app, post_watch};
 pub use model::{
-    base64url_decode, base64url_encode, open_arguments, AppMessage, Envelope, NoticePayload,
-    WatchMessage, IPC_ADDR, IPC_PORT,
+    base64url_decode, base64url_encode, open_arguments, unix_now, watch_status_view, AppMessage,
+    Envelope, NoticePayload, WatchAccountStatus, WatchMessage, WatchStatusFile, IPC_ADDR, IPC_PORT,
+    WATCH_HEARTBEAT_SECS, WATCH_STALE_SECS,
 };
 pub use server::{start as start_server, IpcStop};

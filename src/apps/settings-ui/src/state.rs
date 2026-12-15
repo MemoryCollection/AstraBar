@@ -1,12 +1,11 @@
 //! Dioxus 设置窗口的内存状态：配置草稿 + 页面瞬态 UI 状态。
 //! 数据字段定义；WebView2 页面不持有 GPUI InputState/滑块实体。
 
-use std::collections::HashMap;
-
 use astrabar::core::calendar::model::FeishuConfig;
 use astrabar::core::config::MailAccount;
 use astrabar::core::weather::QWeatherConfig;
 use astrabar::core::wifi_locations::WifiLocationConfig;
+use astrabar::mail_ipc::WatchStatusFile;
 
 use crate::config::{
     load_accounts, load_feishu, load_start_pins, load_weather_config, load_tray_snapshot, DockConfig,
@@ -17,10 +16,6 @@ use base64::Engine as _;
 
 pub const PAGES: [&str; 9] =
     ["常规", "顶部胶囊", "Dock", "天气", "邮箱", "日历", "剪贴板", "开始菜单", "微信"];
-
-pub const ONLINE_UNKNOWN: i32 = 0;
-pub const ONLINE_OK: i32 = 1;
-pub const ONLINE_FAIL: i32 = 2;
 
 #[derive(Clone, Default)]
 pub struct AccountDraft {
@@ -91,7 +86,8 @@ pub struct SettingsState {
     pub combo_expanded: bool,
     pub editing_id: Option<String>,
     pub delete_armed_index: Option<usize>,
-    pub online: HashMap<String, i32>,
+    /// watch 进程心跳状态：圆点只认它，测试连通结果只写 mail_status 文本。
+    pub watch_status: WatchStatusFile,
     pub draft: AccountDraft,
     /// 0=字号 1=胶囊字号 2=胶囊缩放 3=Dock缩放，均为整数百分比。
     pub pct: [i32; 4],
@@ -155,11 +151,16 @@ impl SettingsState {
             combo_expanded: false,
             editing_id: None,
             delete_armed_index: None,
-            online: HashMap::new(),
+            watch_status: WatchStatusFile::load(),
             draft: AccountDraft::default(),
             pct,
             ui_scale,
         }
+    }
+
+    /// UI 定时调用：心跳过期后圆点会自动变成“监听未运行”。
+    pub fn refresh_mail_watch_status(&mut self) {
+        self.watch_status = WatchStatusFile::load();
     }
 
     /// 把百分比写回配置草稿；不落盘，等「应用」。

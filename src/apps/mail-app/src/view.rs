@@ -3,7 +3,10 @@
 
 use dioxus::prelude::*;
 
-use crate::fetch::{mark_seen_remote, MailStore, ReadSyncJob};
+use astrabar::mail_ipc::watch_status_view;
+use astrabar_ui_style::titlebar::{minimize, toggle_maximize};
+
+use crate::fetch::{mark_seen_remote, translate_text, MailStore, ReadSyncJob, TranslateJob};
 
 const STYLE: &str = r#"
     * { box-sizing: border-box; }
@@ -16,9 +19,17 @@ const STYLE: &str = r#"
     .app { display: flex; flex-direction: column; height: 100vh; }
     .topbar {
         display: flex; align-items: center; gap: 16px; height: 46px;
-        padding: 0 18px; background: #202027; border-bottom: 1px solid #303038;
-        flex: 0 0 auto;
+        padding: 0 4px 0 18px; background: #202027; border-bottom: 1px solid #303038;
+        flex: 0 0 auto; user-select: none;
     }
+    /* 顶栏兼任自绘标题栏：按钮保持原生 caption 按钮的手感。 */
+    .topbar .tb-btn {
+        width: 40px; height: 100%; flex: 0 0 40px; border: 0; background: transparent;
+        color: #9a9aa5; cursor: default; font-size: 15px; line-height: 1;
+        display: flex; align-items: center; justify-content: center;
+    }
+    .topbar .tb-btn:hover { background: #2c3244; color: #e6e8f0; }
+    .topbar .tb-btn.close:hover { background: #c42b1c; color: #fff; }
     .brand { font-size: 16px; font-weight: 700; color: #f2f2f6; }
     .summary { color: #9a9aa5; font-size: 12px; flex: 1; }
     .status { color: #7f9bd0; font-size: 12px; }
@@ -36,6 +47,17 @@ const STYLE: &str = r#"
         border-radius: 5px; padding: 4px 10px; font-size: 12px; cursor: pointer;
     }
     .account.active { background: #31436b; color: #dce8ff; border-color: #5277bd; }
+    .account-line { display: flex; flex-direction: column; align-items: flex-start; }
+    .watch-text { color: #8d8d99; font-size: 11px; margin-top: 2px; }
+    .watch-dot {
+        display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+        margin-right: 5px; vertical-align: middle;
+    }
+    .watch-dot.ok { background: #5ad18a; }
+    .watch-dot.warn { background: #e5b567; }
+    .watch-dot.fail { background: #e57373; }
+    .watch-dot.dim { background: #6a6a75; }
+    .top-watch { display: flex; align-items: center; gap: 4px; }
     .list { flex: 1; overflow-y: auto; padding: 0 8px 8px; }
     .mail-item {
         display: block; width: 100%; text-align: left; background: transparent;
@@ -107,16 +129,22 @@ const STYLE: &str = r#"
     .code-number { color: #ffc857; font-size: 28px; font-weight: 700; letter-spacing: 2px; }
     .code-note { color: #9c927d; font-size: 12px; }
     .body { white-space: pre-wrap; word-break: break-word; color: #dedee6; }
-    .translated {
-        margin-top: 16px; padding: 14px; background: #1e2733;
-        border-left: 3px solid #6f9bd8; border-radius: 4px;
-        white-space: pre-wrap; word-break: break-word; color: #d6e4f7;
-    }
     .hint { color: #7f8fa8; font-size: 12px; margin: 4px 0 10px; }
     .error { color: #ff8f8f; font-size: 15px; padding: 30px; }
     .empty { color: #777783; padding: 60px 10px; text-align: center; }
     .list-empty { color: #777783; padding: 24px 10px; text-align: center; font-size: 12px; }
 "#;
+
+/// 翻译同样丢阻塞线程池：长邮件按块请求，UI 线程只显示「翻译中…」并接收结果。
+fn spawn_translate(mut store: Signal<MailStore>, job: TranslateJob) {
+    let to = job.to.clone();
+    spawn(async move {
+        let result = tokio::task::spawn_blocking(move || translate_text(job))
+            .await
+            .unwrap_or_else(|e| Err(format!("翻译任务中断：{e}")));
+        store.write().finish_translate(&to, result);
+    });
+}
 
 /// IMAP 回写放到阻塞线程池；Signal 只在 Dioxus 的 UI 任务里写，避免跨线程信号。
 fn spawn_read_sync(mut store: Signal<MailStore>, job: ReadSyncJob) {
@@ -138,22 +166,78 @@ pub fn app() -> Element {
         if let Some(job) = job {
             spawn_read_sync(store, job);
         }
+        // 监听状态由 watch 进程的心跳文件驱动；窗口开着时定时重读。
+        let mut poller = store;
+        spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                poller.write().refresh_watch_status();
+            }
+        });
     });
     let state = store.read();
+    // 译文直接占正文位置；按钮在「翻译 / 查看原文 / 查看译文」间切换。
+    let show_translation = state.show_translation && !state.translated.is_empty();
+    let body_text = if show_translation {
+        state.translated.clone()
+    } else {
+        state.selected().map(|m| m.body.clone()).unwrap_or_default()
+    };
+    let translate_label = if state.translate_status == "翻译中…" {
+        "翻译中…".to_string()
+    } else if state.translated.is_empty() {
+        "翻译邮件".to_string()
+    } else if state.show_translation {
+        "查看原文".to_string()
+    } else {
+        "查看译文".to_string()
+    };
+    let (watch_class, watch_text) = watch_status_view(&state.watch_status, &state.account_id, true);
+    let account_rows: Vec<(String, String, &'static str, String)> = state
+        .accounts
+        .iter()
+        .map(|account| {
+            let (class, text) = watch_status_view(&state.watch_status, &account.id, true);
+            (account.id.clone(), account.display_name(), class, text)
+        })
+        .collect();
     let light = astrabar::core::color_mode::load_is_light();
     let css = astrabar_ui_style::with_local_mode(STYLE, light);
 
     rsx! {
         style { {css} }
         div { class: "app",
-            header { class: "topbar",
+            header {
+                class: "topbar",
+                // 顶栏兼任自绘标题栏：整条可拖动、双击最大化/还原；
+                // 按钮单独停掉冒泡，避免误拖动或误最大化。
+                onmousedown: move |_| dioxus::desktop::window().drag(),
+                ondoubleclick: move |_| toggle_maximize(),
                 span { class: "brand", "邮箱" }
                 span {
                     class: "summary",
                     "{state.accounts.len()} 个账号 · 最近 {state.days} 天 {state.visible_messages().count()}/{state.messages.len()} 封 · {state.unread_count()} 未读"
                 }
+                span { class: "top-watch",
+                    i { class: "watch-dot {watch_class}" }
+                    span { class: "status", "监听：{watch_text}" }
+                }
                 if !state.status.is_empty() {
                     span { class: "status", "{state.status}" }
+                }
+                button {
+                    class: "tb-btn", title: "最小化",
+                    onmousedown: move |e| e.stop_propagation(),
+                    ondoubleclick: move |e| e.stop_propagation(),
+                    onclick: move |_| minimize(),
+                    "─"
+                }
+                button {
+                    class: "tb-btn close", title: "关闭",
+                    onmousedown: move |e| e.stop_propagation(),
+                    ondoubleclick: move |e| e.stop_propagation(),
+                    onclick: move |_| dioxus::desktop::window().close(),
+                    "×"
                 }
             }
             if !state.ok() {
@@ -163,14 +247,20 @@ pub fn app() -> Element {
                     aside { class: "sidebar",
                         div { class: "section-title", "账号" }
                         div { class: "accounts",
-                            for account in state.accounts.iter() {
+                            for (id, name, dot, text) in account_rows.iter() {
                                 button {
-                                    class: if account.id == state.account_id { "account active" } else { "account" },
+                                    class: if *id == state.account_id { "account active" } else { "account" },
                                     onclick: {
-                                        let id = account.id.clone();
+                                        let id = id.clone();
                                         move |_| store.write().switch_account(id.clone())
                                     },
-                                    "{account.display_name()}"
+                                    div { class: "account-line",
+                                        span { "{name}" }
+                                        span { class: "watch-text",
+                                            i { class: "watch-dot {dot}" }
+                                            "{text}"
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -257,7 +347,23 @@ pub fn app() -> Element {
                                     },
                                     "标为已读"
                                 }
-                                button { class: "action", onclick: move |_| store.write().translate_selected(), "翻译邮件" }
+                                button {
+                                    class: "action",
+                                    onclick: move |_| {
+                                        let mut s = store.write();
+                                        if !s.translated.is_empty() {
+                                            s.toggle_translation_view();
+                                        } else {
+                                            s.translate_selected();
+                                            let job = s.pending_translate.take();
+                                            drop(s);
+                                            if let Some(job) = job {
+                                                spawn_translate(store, job);
+                                            }
+                                        }
+                                    },
+                                    "{translate_label}"
+                                }
                             }
                             if !state.translate_status.is_empty() {
                                 div { class: "hint", "{state.translate_status}" }
@@ -282,10 +388,7 @@ pub fn app() -> Element {
                                     }
                                 }
                             }
-                            div { class: "body", "{mail.body}" }
-                            if !state.translated.is_empty() {
-                                div { class: "translated", "{state.translated}" }
-                            }
+                            div { class: "body", "{body_text}" }
                         } else {
                             div { class: "empty",
                                 if state.unread_only && !state.messages.is_empty() {

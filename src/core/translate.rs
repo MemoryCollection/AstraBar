@@ -108,7 +108,8 @@ fn translate_http_error(e: ureq::Error) -> String {
     }
 }
 
-/// 成功取 `trans_result[0].dst`；失败时把 error_code/error_msg 拼成可读提示。
+/// 成功时按原顺序拼接所有 `trans_result[].dst`——百度会按换行/分句拆成多条，
+/// 只取第一条会丢掉邮件正文的绝大部分；失败时把 error_code/error_msg 拼成可读提示。
 fn parse_response(value: &serde_json::Value) -> Result<String, String> {
     if let Some(code) = value.get("error_code") {
         let code = code
@@ -129,13 +130,20 @@ fn parse_response(value: &serde_json::Value) -> Result<String, String> {
             }
         }
     }
-    value
+    let parts: Vec<&str> = value
         .get("trans_result")
-        .and_then(|v| v.get(0))
-        .and_then(|v| v.get("dst"))
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_string())
-        .ok_or_else(|| "翻译响应缺少 trans_result.dst".to_string())
+        .and_then(|v| v.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.get("dst").and_then(|v| v.as_str()))
+                .collect()
+        })
+        .unwrap_or_default();
+    if parts.is_empty() {
+        return Err("翻译响应缺少 trans_result.dst".to_string());
+    }
+    Ok(parts.join("\n"))
 }
 
 /// 发送前的 URL encode：只保留 RFC 3986 unreserved 字符，其余字节全部 %XX。
@@ -252,6 +260,18 @@ mod tests {
     }
 
     #[test]
+    fn parses_multi_line_results_in_order() {
+        let ok = serde_json::json!({
+            "trans_result": [
+                { "src": "first line", "dst": "第一行" },
+                { "src": "second line", "dst": "第二行" },
+                { "src": "third line", "dst": "第三行" }
+            ]
+        });
+        assert_eq!(parse_response(&ok).unwrap(), "第一行\n第二行\n第三行");
+    }
+
+    #[test]
     fn parses_success_and_errors() {
         let ok = serde_json::json!({
             "from": "en", "to": "zh",
@@ -270,9 +290,16 @@ mod tests {
         if std::env::var_os("ASTRABAR_TRANSLATE_LIVE").is_none() {
             return;
         }
-        let cfg = TranslateConfig::load().expect("data/translate.json 必须可读取");
-        let dst = translate("hello", "en", "zh", &cfg).expect("通用翻译请求失败");
+        // cargo test 的工作目录与运行时不同，允许手工探针显式指定配置路径。
+        let cfg = if let Ok(path) = std::env::var("ASTRABAR_TRANSLATE_CONFIG") {
+            let text = std::fs::read_to_string(&path).expect("指定配置文件必须可读取");
+            serde_json::from_str(&text).expect("指定配置格式错误")
+        } else {
+            TranslateConfig::load().expect("data/translate.json 必须可读取")
+        };
+        let dst = translate("hello\nworld", "en", "zh", &cfg).expect("通用翻译请求失败");
         assert!(!dst.is_empty());
-        eprintln!("通用翻译在线验证: hello -> {dst}");
+        assert!(dst.contains('\n'), "多行原文应返回多行译文: {dst:?}");
+        eprintln!("通用翻译在线验证: hello/world -> {dst:?}");
     }
 }

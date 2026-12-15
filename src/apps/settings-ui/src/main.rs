@@ -93,6 +93,17 @@ fn app() -> Element {
     let mut st = use_signal(|| initial);
     use_context_provider(|| st);
 
+    // 邮箱页状态圆点来自 watch 心跳文件，窗口开着时定时重读；过期即为未运行。
+    use_hook(|| {
+        let mut poller = st;
+        spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                poller.write().refresh_mail_watch_status();
+            }
+        });
+    });
+
     let s = st.read();
     let page = s.page;
     let notice = s.notice.clone();

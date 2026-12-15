@@ -1,6 +1,10 @@
 //! 跨进程消息定义。watch / mail-app 发，主程序收。
 //! 一行一条 JSON，以 \n 结尾；避免流式粘包处理。
 
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use serde::{Deserialize, Serialize};
 
 /// loopback 端口。仅本机进程可见，无需管理员权限；固定端口便于三个进程对齐。
@@ -23,6 +27,89 @@ pub struct NoticePayload {
     pub uid: u32,
     /// 强调色（ARGB），0 用主程序默认。
     pub accent: u32,
+}
+
+/// watch 心跳写盘间隔与状态过期阈值（秒）。
+pub const WATCH_HEARTBEAT_SECS: u64 = 5;
+pub const WATCH_STALE_SECS: u64 = 15;
+
+/// 单个账号在 watch 进程里的运行状态。state 用字符串跨进程传递，版本错位时也能反序列化。
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WatchAccountStatus {
+    pub state: String,
+    pub detail: String,
+    pub last_uid: u32,
+}
+
+/// data/mail-watch-status.json：watch 独占写入，邮箱窗口和设置窗口只读。
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WatchStatusFile {
+    pub updated_at: u64,
+    pub pid: u32,
+    pub accounts: HashMap<String, WatchAccountStatus>,
+}
+
+pub fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+impl WatchStatusFile {
+    pub fn path() -> PathBuf {
+        crate::core::support::data_path("mail-watch-status.json")
+    }
+
+    pub fn load() -> Self {
+        let Ok(text) = std::fs::read_to_string(Self::path()) else {
+            return Self::default();
+        };
+        serde_json::from_str(&text).unwrap_or_default()
+    }
+
+    pub fn save(&self) {
+        if let Ok(text) = serde_json::to_string(self) {
+            let _ = crate::core::support::atomic_write_text(Self::path(), &text);
+        }
+    }
+
+    /// 心跳过期就当作监听没在跑，UI 不能再报“监听中”。
+    pub fn fresh(&self) -> bool {
+        self.updated_at > 0 && unix_now().saturating_sub(self.updated_at) <= WATCH_STALE_SECS
+    }
+}
+
+/// 统一的状态圆点与文案，mail-app / settings-ui 共用，避免两边各写一套判断。
+pub fn watch_status_view(
+    file: &WatchStatusFile,
+    account_id: &str,
+    enabled: bool,
+) -> (&'static str, String) {
+    if !enabled {
+        return ("dim", "已停用".into());
+    }
+    if !file.fresh() {
+        return ("fail", "监听未运行".into());
+    }
+    let Some(status) = file.accounts.get(account_id) else {
+        return ("dim", "状态未知".into());
+    };
+    match status.state.as_str() {
+        "idle" => ("ok", "IDLE 监听中".into()),
+        "polling" => ("ok", "轮询中".into()),
+        "connecting" => (
+            "warn",
+            if status.detail.is_empty() { "连接中".into() } else { status.detail.clone() },
+        ),
+        "error" => (
+            "fail",
+            if status.detail.is_empty() { "连接失败".into() } else { status.detail.clone() },
+        ),
+        _ => ("dim", "状态未知".into()),
+    }
 }
 
 /// watch → 主程序的消息。
@@ -181,5 +268,41 @@ mod tests {
             Envelope::Watch(WatchMessage::Notice(n)) => assert_eq!(n.title, "123456"),
             _ => panic!("wrong variant"),
         }
+    }
+
+    #[test]
+    fn watch_status_expires_without_heartbeat() {
+        let mut file = WatchStatusFile::default();
+        assert!(!file.fresh());
+        file.updated_at = unix_now();
+        assert!(file.fresh());
+        file.updated_at = unix_now() - WATCH_STALE_SECS - 1;
+        assert!(!file.fresh());
+    }
+
+    #[test]
+    fn watch_status_view_never_claims_listening_when_stale() {
+        let mut file = WatchStatusFile::default();
+        file.accounts.insert("a".into(), WatchAccountStatus {
+            state: "idle".into(),
+            detail: "IDLE 监听中".into(),
+            last_uid: 1,
+        });
+        let (class, text) = watch_status_view(&file, "a", true);
+        assert_eq!(class, "fail");
+        assert_eq!(text, "监听未运行");
+
+        file.updated_at = unix_now();
+        let (class, text) = watch_status_view(&file, "a", true);
+        assert_eq!(class, "ok");
+        assert_eq!(text, "IDLE 监听中");
+
+        let (class, text) = watch_status_view(&file, "missing", true);
+        assert_eq!(class, "dim");
+        assert_eq!(text, "状态未知");
+
+        let (class, text) = watch_status_view(&file, "a", false);
+        assert_eq!(class, "dim");
+        assert_eq!(text, "已停用");
     }
 }

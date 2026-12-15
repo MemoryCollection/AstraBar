@@ -52,7 +52,8 @@ pub fn TitleBar(props: TitleBarProps) -> Element {
     }
 }
 
-fn minimize() {
+/// 供自绘顶栏复用（邮箱窗口直接用顶栏承担标题栏职责）。
+pub fn minimize() {
     let hwnd = dioxus::desktop::window().hwnd();
     if hwnd == 0 {
         return;
@@ -65,7 +66,8 @@ fn minimize() {
 }
 
 /// 双击标题栏：最大化 / 还原切换，补回隐藏原生 caption 后丢失的行为。
-fn toggle_maximize() {
+/// 供自绘顶栏复用。
+pub fn toggle_maximize() {
     let hwnd = dioxus::desktop::window().hwnd();
     if hwnd == 0 {
         return;

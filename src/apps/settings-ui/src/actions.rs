@@ -11,10 +11,9 @@ use astrabar::core::wifi_locations::WifiBinding;
 use crate::config;
 use crate::file_dialog::resolve_lnk;
 use crate::state::{
-    check_duplicates_except, load_wechat_rows, load_wechat_status, validate_account, SettingsState,
-    ONLINE_FAIL, ONLINE_OK,
+    check_duplicates_except, load_wechat_rows, load_wechat_status, row_name, validate_account,
+    SettingsState,
 };
-use crate::state::row_name;
 
 pub fn apply(mut st: Signal<SettingsState>) {
     let mut s = st.write();
@@ -199,12 +198,9 @@ pub fn save_account(mut st: Signal<SettingsState>) {
                         saved.enabled = enabled;
                         saved.id = id.clone();
                         s.accounts[i] = saved;
-                        s.online.insert(id, ONLINE_OK);
                     }
                     None => {
-                        let id = draft.id.clone();
                         s.accounts.push(draft);
-                        s.online.insert(id, ONLINE_OK);
                     }
                 }
                 match config::save_accounts(&s.accounts) {
@@ -219,11 +215,6 @@ pub fn save_account(mut st: Signal<SettingsState>) {
             }
             Ok(Err(e)) => {
                 s.mail_status = format!("测试未通过：{e}\n账号未保存，请检查服务器/授权码后重试。");
-                if let Some(id) = editing {
-                    if s.accounts.iter().any(|a| a.id == id) {
-                        s.online.insert(id, ONLINE_FAIL);
-                    }
-                }
             }
             Err(e) => s.mail_status = format!("测试中断：{e}"),
         }
@@ -232,7 +223,6 @@ pub fn save_account(mut st: Signal<SettingsState>) {
 
 pub fn test_account(mut st: Signal<SettingsState>, i: usize) {
     let Some(account) = st.read().accounts.get(i).cloned() else { return };
-    let id = account.id.clone();
     st.write().mail_status = format!("正在测试 {} 的 IMAP 登录…", account.email.trim());
     spawn(async move {
         let result = tokio::task::spawn_blocking(move || astrabar::core::mail::test_account(&account))
@@ -240,11 +230,9 @@ pub fn test_account(mut st: Signal<SettingsState>, i: usize) {
         let mut s = st.write();
         match result {
             Ok(Ok(detail)) => {
-                s.online.insert(id, ONLINE_OK);
                 s.notice = format!("测试通过：{detail}");
             }
             Ok(Err(e)) => {
-                s.online.insert(id, ONLINE_FAIL);
                 s.notice = format!("测试未通过：{e}");
             }
             Err(e) => s.notice = format!("测试中断：{e}"),

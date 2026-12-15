@@ -110,6 +110,7 @@ pub const STYLE: &str = r#"
     .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; }
     .dot.ok { background: #63c978; }
     .dot.fail { background: #e5484d; }
+    .dot.warn { background: #e5b567; }
     .dot.dim { background: #85858e; }
     .status-line { display: flex; align-items: center; gap: 5px; font-size: 11px; }
     .avatar {

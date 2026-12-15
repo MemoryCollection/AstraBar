@@ -2,17 +2,19 @@
 
 use dioxus::prelude::*;
 
+use astrabar::mail_ipc::watch_status_view;
+
 use crate::actions;
 use crate::components::{btn, field, hint, section, status};
-use crate::state::{row_name, SettingsState, ONLINE_FAIL, ONLINE_OK, ONLINE_UNKNOWN};
+use crate::state::{row_name, SettingsState};
 
 pub fn view() -> Element {
     let mut st = use_context::<Signal<SettingsState>>();
     let s = st.read();
-    let accounts: Vec<(usize, String, i32, bool, bool)> = s.accounts.iter().enumerate()
+    let accounts: Vec<(usize, String, String, String, bool, bool)> = s.accounts.iter().enumerate()
         .map(|(i, a)| {
-            let online = *s.online.get(&a.id).unwrap_or(&ONLINE_UNKNOWN);
-            (i, row_name(a), online, a.enabled, s.delete_armed_index == Some(i))
+            let (dot, text) = watch_status_view(&s.watch_status, &a.id, a.enabled);
+            (i, row_name(a), dot.to_string(), text, a.enabled, s.delete_armed_index == Some(i))
         })
         .collect();
     let msg = s.mail_status.clone();
@@ -21,14 +23,14 @@ pub fn view() -> Element {
 
     let page = rsx! {
         {section("邮箱账号", rsx! {
-            {hint("圆点表示账号状态：绿=已连通/后台监听中，红=连接失败，灰=已停用。主程序后台常驻读取邮件，无需测试即可显示运行态。")}
-            for (i, name, online, enabled, armed) in accounts {
+            {hint("圆点来自后台监听进程的心跳：绿=IDLE/轮询中，黄=正在重试，红=连接失败或未运行，灰=停用/状态未知。「测试」只验证 IMAP 登录，不改变这里的运行态。")}
+            for (i, name, dot, text, enabled, armed) in accounts {
                 div { key: "account-{i}", class: "row",
                     div { class: "row-name",
                         div { "{name}" }
                         div { class: "status-line",
-                            span { class: "dot {dot_class(online, enabled)}" }
-                            span { "{dot_text(online, enabled)}" }
+                            span { class: "dot {dot}" }
+                            span { "{text}" }
                         }
                     }
                     {btn(if enabled { "停用" } else { "启用" }, false, true, move |_| actions::toggle_account(st, i))}
@@ -62,24 +64,6 @@ pub fn view() -> Element {
         rsx! { {page} {form(st)} }
     } else {
         page
-    }
-}
-
-fn dot_class(online: i32, enabled: bool) -> &'static str {
-    match online {
-        ONLINE_OK => "ok",
-        ONLINE_FAIL => "fail",
-        _ if enabled => "ok",
-        _ => "dim",
-    }
-}
-
-fn dot_text(online: i32, enabled: bool) -> &'static str {
-    match online {
-        ONLINE_OK => "已连通",
-        ONLINE_FAIL => "连接失败",
-        _ if enabled => "后台监听中",
-        _ => "已停用",
     }
 }
 

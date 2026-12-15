@@ -95,7 +95,9 @@ fn main() {
                         // 但保留 WS_MAXIMIZEBOX，最大化按钮照常可用（实测 IsZoomed 会变 true）。
                         .with_resizable(false)
                         .with_maximizable(true)
-                        // 标题栏跟随深色界面，不再显示系统浅色标题栏。
+                        // 不显示原生标题栏；view.rs 的顶栏自绘承担拖动与窗口按钮。
+                        // 固定尺寸去掉 WS_THICKFRAME，保留 WS_MAXIMIZEBOX 供双击最大化。
+                        .with_decorations(false)
                         .with_theme(Some(dioxus::desktop::tao::window::Theme::Dark)),
                 ),
         )

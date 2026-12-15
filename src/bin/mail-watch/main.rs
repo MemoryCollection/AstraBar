@@ -8,7 +8,7 @@ mod state;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use astrabar::core::config::MailAccount;
 use astrabar::core::mail::mail::watch::{
@@ -16,22 +16,89 @@ use astrabar::core::mail::mail::watch::{
 };
 use astrabar::core::mail::{connect, NewMailHint};
 use astrabar::core::support::data_path;
-use astrabar::mail_ipc::{post_watch, NoticePayload, WatchMessage, IPC_ADDR, IPC_PORT};
+use astrabar::mail_ipc::{
+    post_watch, unix_now, NoticePayload, WatchAccountStatus, WatchMessage, WatchStatusFile,
+    IPC_ADDR, IPC_PORT, WATCH_HEARTBEAT_SECS,
+};
 use imap::Session;
 use state::WatchState;
 
 const IDLE_WAIT: Duration = Duration::from_secs(20);
 const POLL_INTERVAL: Duration = Duration::from_secs(30);
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(12);
 const SCAN_LIMIT: usize = 40;
+/// 首次连接失败后的退避起点与上限。
+const INITIAL_RETRY_DELAY: Duration = Duration::from_secs(2);
+const MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
+/// 长连接即使没报错也定期换新，避免服务端静默丢连接后一直空等。
+const RECONNECT_INTERVAL: Duration = Duration::from_secs(30 * 60);
+
+type WatchSession = Session<native_tls::TlsStream<std::net::TcpStream>>;
 
 fn main() {
     let accounts = load_accounts();
     if accounts.is_empty() {
         return;
     }
+    let active: Vec<MailAccount> = accounts
+        .iter()
+        .filter(|a| a.enabled && a.is_ready())
+        .cloned()
+        .collect();
     let stop = Arc::new(AtomicBool::new(false));
     let state = Arc::new(Mutex::new(WatchState::load()));
+    let status = Arc::new(Mutex::new(WatchStatusFile::load()));
+
+    // 本次启动先覆盖上一次运行留下的状态：心跳没到之前，子进程不能看到旧的“监听中”。
+    {
+        if let Ok(mut file) = status.lock() {
+            file.pid = std::process::id();
+            file.updated_at = unix_now();
+            file.accounts.clear();
+            for account in &accounts {
+                let (state, detail) = if !account.enabled {
+                    ("disabled", "已停用")
+                } else if !account.is_ready() {
+                    ("error", "配置不完整，未启动监听")
+                } else {
+                    ("connecting", "正在连接")
+                };
+                file.accounts.insert(
+                    account.id.clone(),
+                    WatchAccountStatus {
+                        state: state.into(),
+                        detail: detail.into(),
+                        ..Default::default()
+                    },
+                );
+            }
+            file.save();
+        }
+    }
+
+    // 心跳线程：状态文件是子进程判断“是否真的在监听”的唯一依据。
+    {
+        let status = status.clone();
+        let stop = stop.clone();
+        let _ = std::thread::Builder::new()
+            .name("watch-status-heartbeat".into())
+            .spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    sleep_or_stop(Duration::from_secs(WATCH_HEARTBEAT_SECS), &stop);
+                    if stop.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    if let Ok(mut file) = status.lock() {
+                        file.updated_at = unix_now();
+                        file.save();
+                    }
+                }
+                // 退出即作废，避免子进程在进程死后还显示监听中。
+                if let Ok(mut file) = status.lock() {
+                    file.updated_at = 0;
+                    file.save();
+                }
+            });
+    }
 
     // 守护线程：主程序 IPC 端口消失即退出（主程序关闭后 watch 不自留）。
     {
@@ -47,12 +114,13 @@ fn main() {
         });
     }
 
-    for account in accounts.into_iter().filter(|a| a.enabled && a.is_ready()) {
+    for account in active {
         let stop = stop.clone();
         let state = state.clone();
+        let status = status.clone();
         let name = format!("watch-{}", account.id);
         let _ = std::thread::Builder::new().name(name).spawn(move || {
-            run_account(account, stop, state);
+            run_account(account, stop, state, status);
         });
     }
 
@@ -75,47 +143,196 @@ fn load_accounts() -> Vec<MailAccount> {
     serde_json::from_str(&text).unwrap_or_default()
 }
 
-fn run_account(account: MailAccount, stop: Arc<AtomicBool>, state: Arc<Mutex<WatchState>>) {
-    let session = match connect_secure(&account) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("[watch] {} 连接失败: {e}", account.id);
-            return;
+/// 可被停止标记打断的等待：进程退出时不必等满重连/轮询间隔。
+fn sleep_or_stop(duration: Duration, stop: &AtomicBool) {
+    const STEP: Duration = Duration::from_millis(250);
+    let mut left = duration;
+    while left > Duration::ZERO && !stop.load(Ordering::Relaxed) {
+        let slice = left.min(STEP);
+        std::thread::sleep(slice);
+        left = left.saturating_sub(slice);
+    }
+}
+
+fn next_delay(delay: Duration) -> Duration {
+    (delay * 2u32).min(MAX_RETRY_DELAY)
+}
+
+/// 把真实运行状态写进共用状态文件；last_uid=None 表示保留原值。
+fn update_status(
+    status: &Arc<Mutex<WatchStatusFile>>,
+    account_id: &str,
+    state: &'static str,
+    detail: impl Into<String>,
+    last_uid: Option<u32>,
+) {
+    let Ok(mut file) = status.lock() else { return };
+    let entry = file.accounts.entry(account_id.to_string()).or_default();
+    entry.state = state.to_string();
+    entry.detail = detail.into();
+    if let Some(uid) = last_uid {
+        entry.last_uid = uid;
+    }
+    file.updated_at = unix_now();
+    file.save();
+}
+
+fn set_runtime_status(
+    status: &Arc<Mutex<WatchStatusFile>>,
+    account_id: &str,
+    idle_ok: bool,
+    last_uid: Option<u32>,
+) {
+    if idle_ok {
+        update_status(status, account_id, "idle", "IDLE 监听中", last_uid);
+    } else {
+        update_status(status, account_id, "polling", "轮询中", last_uid);
+    }
+}
+
+/// 连接失败不再让账号线程退出：按指数退避重试，直到成功或收到停止标记。
+fn connect_with_retry(
+    account: &MailAccount,
+    stop: &Arc<AtomicBool>,
+    retry_delay: &mut Duration,
+    status: &Arc<Mutex<WatchStatusFile>>,
+) -> Option<WatchSession> {
+    loop {
+        if stop.load(Ordering::Relaxed) {
+            return None;
         }
+        match connect_secure(account) {
+            Ok(session) => {
+                *retry_delay = INITIAL_RETRY_DELAY;
+                return Some(session);
+            }
+            Err(e) => {
+                let detail = format!("连接失败，{} 秒后重试: {e}", retry_delay.as_secs());
+                eprintln!("[watch] {} {detail}", account.id);
+                update_status(status, &account.id, "error", detail, None);
+                sleep_or_stop(*retry_delay, stop);
+                *retry_delay = next_delay(*retry_delay);
+            }
+        }
+    }
+}
+
+/// 旧会话直接丢弃：IDLE 结束会清掉读超时，坏连接上 LOGOUT 可能卡住进程退出。
+fn replace_session(
+    account: &MailAccount,
+    stop: &Arc<AtomicBool>,
+    session: &mut WatchSession,
+    retry_delay: &mut Duration,
+    connected_at: &mut Instant,
+    status: &Arc<Mutex<WatchStatusFile>>,
+) -> bool {
+    match connect_with_retry(account, stop, retry_delay, status) {
+        Some(next) => {
+            *session = next;
+            *connected_at = Instant::now();
+            true
+        }
+        None => false,
+    }
+}
+
+fn reconnect_after_error(
+    account: &MailAccount,
+    stop: &Arc<AtomicBool>,
+    session: &mut WatchSession,
+    retry_delay: &mut Duration,
+    connected_at: &mut Instant,
+    status: &Arc<Mutex<WatchStatusFile>>,
+) -> bool {
+    sleep_or_stop(*retry_delay, stop);
+    *retry_delay = next_delay(*retry_delay);
+    replace_session(account, stop, session, retry_delay, connected_at, status)
+}
+
+fn run_account(
+    account: MailAccount,
+    stop: Arc<AtomicBool>,
+    state: Arc<Mutex<WatchState>>,
+    status: Arc<Mutex<WatchStatusFile>>,
+) {
+    let mut retry_delay = INITIAL_RETRY_DELAY;
+    let mut session = match connect_with_retry(&account, &stop, &mut retry_delay, &status) {
+        Some(session) => session,
+        None => return,
     };
-    let mut session = session;
+    let mut connected_at = Instant::now();
+    let mut idle_ok = true;
+    set_runtime_status(&status, &account.id, idle_ok, None);
+
     loop {
         if stop.load(Ordering::Relaxed) {
             break;
         }
+        if connected_at.elapsed() >= RECONNECT_INTERVAL {
+            if !replace_session(
+                &account, &stop, &mut session, &mut retry_delay, &mut connected_at, &status,
+            ) {
+                break;
+            }
+            set_runtime_status(&status, &account.id, idle_ok, None);
+        }
+
         match scan(&mut session, &account, &state) {
             Ok(changed) => {
+                let last_uid = state.lock().ok().map(|s| s.mark(&account.id).last_uid);
+                set_runtime_status(&status, &account.id, idle_ok, last_uid);
                 if changed {
                     // 变化已处理，继续等下一次；IMAP 变化频繁时避免空转。
                     continue;
                 }
             }
             Err(e) => {
-                eprintln!("[watch] {} 扫描失败: {e}", account.id);
-                // 连接可能已坏，重连。
-                std::thread::sleep(CONNECT_TIMEOUT.min(Duration::from_secs(2)));
-                match connect_secure(&account) {
-                    Ok(s) => session = s,
-                    Err(_) => continue,
+                eprintln!("[watch] {} 扫描失败，重连中: {e}", account.id);
+                update_status(&status, &account.id, "error", format!("扫描失败，重连中: {e}"), None);
+                if !reconnect_after_error(
+                    &account, &stop, &mut session, &mut retry_delay, &mut connected_at, &status,
+                ) {
+                    break;
                 }
+                set_runtime_status(&status, &account.id, idle_ok, None);
+                continue;
             }
         }
 
-        if wait_change(&mut session, IDLE_WAIT).is_err() {
-            // IDLE 不可用或中断：降级为轮询。
-            std::thread::sleep(POLL_INTERVAL);
+        if idle_ok {
+            if let Err(e) = wait_change(&mut session, IDLE_WAIT) {
+                if e.contains("IDLE 不可用") {
+                    idle_ok = false;
+                    eprintln!("[watch] {} {e}，改用 {} 秒轮询", account.id, POLL_INTERVAL.as_secs());
+                    update_status(
+                        &status,
+                        &account.id,
+                        "polling",
+                        format!("IDLE 不可用，{} 秒轮询", POLL_INTERVAL.as_secs()),
+                        None,
+                    );
+                } else {
+                    eprintln!("[watch] {} IDLE 中断，重连中: {e}", account.id);
+                    update_status(&status, &account.id, "error", format!("IDLE 中断，重连中: {e}"), None);
+                    if !reconnect_after_error(
+                        &account, &stop, &mut session, &mut retry_delay, &mut connected_at, &status,
+                    ) {
+                        break;
+                    }
+                    set_runtime_status(&status, &account.id, idle_ok, None);
+                    continue;
+                }
+            }
+        }
+        if !idle_ok {
+            sleep_or_stop(POLL_INTERVAL, &stop);
         }
     }
-    let _ = session.logout();
+    // 退出时只 Drop 会话，理由同 replace_session。
 }
 
 /// SSL(993) 与 STARTTLS(143) 统一由 core 的 connect 处理，都是加密连接。
-fn connect_secure(account: &MailAccount) -> Result<Session<native_tls::TlsStream<std::net::TcpStream>>, String> {
+fn connect_secure(account: &MailAccount) -> Result<WatchSession, String> {
     if !account.imap_ssl && account.imap_port == 993 {
         return Err("993 应配 SSL/TLS，STARTTLS 用 143".into());
     }
@@ -199,4 +416,23 @@ fn emit_notice(account: &MailAccount, hint: &NewMailHint) {
         accent: if code.is_empty() { 0 } else { 0xFF_FFC857 },
     };
     let _ = post_watch(WatchMessage::Notice(payload));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retry_delay_doubles_until_cap() {
+        assert_eq!(next_delay(INITIAL_RETRY_DELAY), Duration::from_secs(4));
+        assert_eq!(next_delay(MAX_RETRY_DELAY), MAX_RETRY_DELAY);
+    }
+
+    #[test]
+    fn sleep_or_stop_returns_immediately_when_stopped() {
+        let stop = AtomicBool::new(true);
+        let start = Instant::now();
+        sleep_or_stop(Duration::from_secs(5), &stop);
+        assert!(start.elapsed() < Duration::from_secs(1));
+    }
 }
