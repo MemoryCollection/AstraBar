@@ -6,6 +6,8 @@
 //! - `weather`：和风天气 JWT 与数据拉取
 //! - `mail`：IMAP IDLE 收信与邮件解析
 
+pub mod calendar;
+pub mod color_mode;
 pub mod config;
 pub mod support;
 

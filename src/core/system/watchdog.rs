@@ -190,6 +190,7 @@ impl Drop for MainMutex {
 }
 
 /// 启动守护进程：脱离主程序控制台，文件缺失只降级不致命。
+/// 刻意不走 child_job：守护进程要在主程序退出后恢复任务栏，不能被作业一起终止。
 pub fn spawn_guard() -> Result<(), String> {
     let exe = guard_exe_path()?;
     let mut cmd = Command::new(&exe);

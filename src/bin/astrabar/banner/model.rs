@@ -20,6 +20,8 @@ pub enum NoticeAction {
     Weather,
     /// 唤起独立邮箱 exe 并定位到指定邮件。
     Mail { account_id: String, uid: u32 },
+    /// 唤起独立日历窗口。
+    Calendar,
 }
 
 /// 一条通用通知。任何模块构造它、通过 channel 投递即可，横幅层不绑定具体业务。

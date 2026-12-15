@@ -3,6 +3,7 @@
 use dioxus::prelude::*;
 
 use astrabar::core::system::power::PowerMode;
+use astrabar_ui_style::slider::Slider;
 
 use crate::actions;
 use crate::pages::{SignalIcon, WifiGlyph};
@@ -64,11 +65,10 @@ pub fn view() -> Element {
                     b { "亮度" }
                     span { class: "value", "{brightness.percent}%" }
                 }
-                input {
-                    r#type: "range", min: "0", max: "100", step: "1",
-                    value: "{brightness.percent}",
+                Slider {
+                    value: brightness.percent as i32,
                     disabled: !brightness.available,
-                    oninput: move |e| {
+                    oninput: move |e: FormEvent| {
                         if let Ok(v) = e.value().parse::<u8>() {
                             actions::set_brightness(st, v);
                         }
@@ -91,10 +91,9 @@ pub fn view() -> Element {
                         "{(volume.level * 100.0).round() as u8}%"
                     }
                 }
-                input {
-                    r#type: "range", min: "0", max: "100", step: "1",
-                    value: "{(volume.level * 100.0).round() as u8}",
-                    oninput: move |e| {
+                Slider {
+                    value: (volume.level * 100.0).round() as i32,
+                    oninput: move |e: FormEvent| {
                         if let Ok(v) = e.value().parse::<f32>() {
                             actions::set_volume(st, v / 100.0);
                         }

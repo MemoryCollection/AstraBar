@@ -91,6 +91,9 @@ impl AppState {
             banner::NoticeAction::Mail { account_id, uid } => {
                 open_mail_app(&account_id, uid);
             }
+            banner::NoticeAction::Calendar => {
+                calendar_launch::open_calendar();
+            }
             banner::NoticeAction::None => {}
         }
     }

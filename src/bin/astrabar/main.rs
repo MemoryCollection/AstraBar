@@ -8,6 +8,7 @@
 mod app_icons;
 mod apps;
 mod banner;
+mod calendar_launch;
 mod clipboard;
 mod diag;
 mod dock_config;
@@ -108,13 +109,14 @@ const DESIGN_SLOT_GAP: f32 = 6.0;
 const DESIGN_ICON_BASE: f32 = 30.0;
 const DESIGN_ICON_GROW: f32 = 4.0;
 const DESIGN_CAPSULE_GAP: f32 = 14.0;
-/// 日期与时间同属一块信息，间距比模块芯片窄，避免看起来断成两截。
-const DESIGN_DATE_TIME_GAP: f32 = 6.0;
 /// 普通胶囊模式距显示器顶边的空隙；吸顶模式为 0。
 const DESIGN_CAPSULE_TOP_GAP: f32 = 6.0;
-/// 吸顶模式顶边溢出（物理像素）：把路径顶边那行抗锯齿半透明像素推到屏幕外，
-/// 否则贴屏那一行 alpha<255，与桌面混色后看着像有一条灰缝。
-const CAPSULE_STICKY_OVERSCAN: i32 = 1;
+/// 吸顶模式顶边上溢（物理像素）：玻璃主题的填充顶边是半透明、描边还内收了 `scale`，
+/// 只推 1px 会把那条半透明边留在屏幕内成一道灰缝。按缩放把描边内收距离整体推出屏幕，
+/// 屏幕顶第一行才落在实色区域；上溢量始终小于肩高，不会裁掉首行内容。
+fn capsule_sticky_overscan(scale: f32) -> i32 {
+    (scale.ceil() as i32).max(1) + 1
+}
 /// 芯片图标与时钟字号一致（18 会显得比时钟大一圈，整行不齐）。
 const DESIGN_CHIP_ICON: f32 = 16.0;
 /// 托盘图标按 96 DPI 下 40px 请求，缩放屏上要跟着放大源图，避免位图被拉伸糊掉。
@@ -133,18 +135,12 @@ const TIMER_ANIM: usize = 2;
 /// 开始菜单/自绘右键菜单的「点窗外收起」轮询，菜单可见时才挂。
 const TIMER_POPUP: usize = 4;
 
-const COLOR_PANEL: u32 = 0xFF1A1A1F;
-const COLOR_SLOT_HOVER: u32 = 0x36FFFFFF;
-const COLOR_SEPARATOR: u32 = 0x59FFFFFF;
-const COLOR_ACTIVE: u32 = 0xFFEDEDF2;
-const COLOR_TEXT: u32 = 0xFFF2F2F6;
-const COLOR_TEXT_FAINT: u32 = 0xFF85858E;
-
 // ---- split modules ----
 mod app;
 mod capsule;
 mod dock;
 mod model;
+mod palette;
 mod support;
 
 pub use app::*;

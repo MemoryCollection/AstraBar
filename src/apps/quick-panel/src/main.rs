@@ -142,8 +142,10 @@ fn app() -> Element {
         }
     });
 
+    let light = astrabar::core::color_mode::load_is_light();
+    let css = astrabar_ui_style::with_local_mode(STYLE, light);
     rsx! {
-        style { {STYLE} }
+        style { {css} }
         div { class: "app",
             div { class: "title-row",
                 span { class: "title", "快速设置" }

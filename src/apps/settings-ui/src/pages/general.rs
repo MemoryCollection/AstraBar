@@ -13,12 +13,21 @@ pub fn view() -> Element {
     let mail = s.modules.mail;
     let dpi = s.general.settings_follow_system_dpi;
     let hover = s.general.hover_mode.clone();
+    let color_mode = s.general.color_mode.clone();
     drop(s);
 
     rsx! {
         {section("系统", rsx! {
             {toggle("接管 Win 键", "单独按 Win 打开开始菜单，组合键照常", winkey,
                 move |_| { let mut s = st.write(); s.general.takeover_win_key = !s.general.takeover_win_key; })}
+        })}
+        {section("明暗主题", rsx! {
+            {hint("作用于所有窗口：顶部胶囊、Dock、开始菜单、通知与各个子窗口。跟随系统会随 Windows 主题自动切换。点「应用」保存，约 2 秒后生效。")}
+            div { class: "row",
+                {btn("跟随系统", color_mode == "system", false, move |_| st.write().general.color_mode = "system".into())}
+                {btn("深色", color_mode == "dark", false, move |_| st.write().general.color_mode = "dark".into())}
+                {btn("浅色", color_mode == "light", false, move |_| st.write().general.color_mode = "light".into())}
+            }
         })}
         {section("顶部胶囊模块", rsx! {
             {toggle("天气", "首行显示天气芯片", weather,

@@ -51,7 +51,7 @@ pub fn wrap_lines(canvas: &Canvas, fonts: &Fonts, text: &str, width: f32, max_li
 
 /// 底部小按钮。
 pub fn draw_button(canvas: &Canvas, fonts: &Fonts, rect: Rect, text: &str, accent: bool) {
-    canvas.fill_rounded_rect(rect.x, rect.y, rect.w, rect.h, 6.0, if accent { 0xFF2E4D6E } else { 0x22FFFFFF });
+    canvas.fill_rounded_rect(rect.x, rect.y, rect.w, rect.h, 6.0, if accent { crate::palette::clip_translate_bg() } else { crate::palette::clip_translate_plain() });
     canvas.draw_text(
         text,
         rect.x,
@@ -60,7 +60,7 @@ pub fn draw_button(canvas: &Canvas, fonts: &Fonts, rect: Rect, text: &str, accen
         rect.h,
         fonts.tiny,
         fonts.center_format,
-        if accent { TEXT } else { DIM },
+        if accent { TEXT() } else { DIM() },
     );
 }
 
@@ -88,10 +88,10 @@ pub fn draw_panel(
     );
     let pad = 14.0 * s;
 
-    canvas.draw_text("剪贴板历史", pad, y0 + 2.0 * s, 130.0 * s, 28.0 * s, fonts.body_bold, fonts.format, TEXT);
-    canvas.draw_text("点击条目复制", pad + 92.0 * s, y0 + 6.0 * s, 130.0 * s, 22.0 * s, fonts.tiny, fonts.format, FAINT);
-    canvas.draw_text("×", layout.close.x, layout.close.y, layout.close.w, layout.close.h, fonts.body, fonts.center_format, FAINT);
-    canvas.fill_rect(0.0, y0 + 32.0 * s, w, s.max(1.0), DIVIDER);
+    canvas.draw_text("剪贴板历史", pad, y0 + 2.0 * s, 130.0 * s, 28.0 * s, fonts.body_bold, fonts.format, TEXT());
+    canvas.draw_text("点击条目复制", pad + 92.0 * s, y0 + 6.0 * s, 130.0 * s, 22.0 * s, fonts.tiny, fonts.format, FAINT());
+    canvas.draw_text("×", layout.close.x, layout.close.y, layout.close.w, layout.close.h, fonts.body, fonts.center_format, FAINT());
+    canvas.fill_rect(0.0, y0 + 32.0 * s, w, s.max(1.0), DIVIDER());
 
     for (i, rect) in layout.rows.iter().enumerate() {
         let index = layout.scroll + i;
@@ -103,7 +103,7 @@ pub fn draw_panel(
             rect.w,
             rect.h,
             6.0 * s,
-            if is_selected { SELECTED_BG } else { ROW_BG },
+            if is_selected { SELECTED_BG() } else { ROW_BG() },
         );
         canvas.fill_rounded_rect(
             rect.x + 8.0 * s,
@@ -111,7 +111,7 @@ pub fn draw_panel(
             22.0 * s,
             22.0 * s,
             11.0 * s,
-            if entry.pinned { 0xFFC89B4A } else { 0xFF30333C },
+            if entry.pinned { crate::palette::clip_pin() } else { crate::palette::clip_chip() },
         );
         canvas.draw_text(
             &(index + 1).to_string(),
@@ -121,7 +121,7 @@ pub fn draw_panel(
             22.0 * s,
             fonts.tiny,
             fonts.center_format,
-            if entry.pinned || is_selected { 0xFF1A1A1F } else { DIM },
+            if entry.pinned || is_selected { crate::palette::clip_chip_text() } else { DIM() },
         );
         let label = time_label(entry.ts, entry.pinned);
         let text_w = rect.w - 42.0 * s - 76.0 * s;
@@ -133,7 +133,7 @@ pub fn draw_panel(
             26.0 * s,
             fonts.small,
             fonts.format,
-            if is_selected { TEXT } else { DIM },
+            if is_selected { TEXT() } else { DIM() },
         );
         canvas.draw_text(
             &label,
@@ -143,7 +143,7 @@ pub fn draw_panel(
             22.0 * s,
             fonts.tiny,
             fonts.format,
-            FAINT,
+            FAINT(),
         );
     }
     if history.entries.is_empty() {
@@ -155,7 +155,7 @@ pub fn draw_panel(
             28.0 * s,
             fonts.body,
             fonts.center_format,
-            FAINT,
+            FAINT(),
         );
     }
     if !layout.rows.is_empty() {
@@ -172,8 +172,8 @@ pub fn draw_panel(
                 .min(track_h);
             let max_scroll = count - visible;
             let thumb_y = track_y + layout.scroll as f32 / max_scroll as f32 * (track_h - thumb_h);
-            canvas.fill_rounded_rect(track_x, track_y, 2.0 * s, track_h, s, DIVIDER);
-            canvas.fill_rounded_rect(track_x, thumb_y, 2.0 * s, thumb_h, s, ACCENT);
+            canvas.fill_rounded_rect(track_x, track_y, 2.0 * s, track_h, s, DIVIDER());
+            canvas.fill_rounded_rect(track_x, thumb_y, 2.0 * s, thumb_h, s, ACCENT());
         }
 
         let below = count.saturating_sub(layout.scroll + visible);
@@ -193,7 +193,7 @@ pub fn draw_panel(
                 16.0 * s,
                 fonts.tiny,
                 fonts.format,
-                ACCENT,
+                ACCENT(),
             );
         }
     }
@@ -205,9 +205,9 @@ pub fn draw_panel(
             layout.result.w,
             layout.result.h,
             7.0 * s,
-            CARD_BG,
+            CARD_BG(),
         );
-        canvas.draw_text("译文", layout.result.x + 10.0 * s, layout.result.y + 4.0 * s, 60.0 * s, 18.0 * s, fonts.tiny, fonts.format, ACCENT);
+        canvas.draw_text("译文", layout.result.x + 10.0 * s, layout.result.y + 4.0 * s, 60.0 * s, 18.0 * s, fonts.tiny, fonts.format, ACCENT());
         let lines = wrap_lines(canvas, fonts, translated, layout.result.w - 20.0 * s, 2);
         for (i, line) in lines.iter().enumerate() {
             canvas.draw_text(
@@ -218,7 +218,7 @@ pub fn draw_panel(
                 16.0 * s,
                 fonts.small,
                 fonts.format,
-                TEXT,
+                TEXT(),
             );
         }
         draw_button(canvas, fonts, layout.copy_result, "复制译文", false);
@@ -231,7 +231,7 @@ pub fn draw_panel(
             24.0 * s,
             fonts.body,
             fonts.center_format,
-            ACCENT,
+            ACCENT(),
         );
     }
 
@@ -246,7 +246,7 @@ pub fn draw_panel(
             layout.clear.h,
             fonts.tiny,
             fonts.format,
-            ACCENT,
+            ACCENT(),
         );
     }
 }

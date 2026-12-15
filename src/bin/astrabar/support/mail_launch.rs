@@ -29,9 +29,9 @@ pub fn open_mail_app(account_id: &str, uid: u32) {
         diag::log("mail", "mail-app.exe 不存在，无法打开邮件");
         return;
     };
-    let args = open_arguments(account_id, uid);
-    let params = format!("{} {} {}", args[0], args[1], args[2]);
-    shell_open(&exe.to_string_lossy(), Some(&params));
+    if let Err(e) = astrabar::core::system::child_job::spawn(&exe, &open_arguments(account_id, uid)) {
+        diag::log("mail", format!("启动 mail-app 失败: {e}"));
+    }
 }
 
 /// 点胶囊邮箱芯片：没有具体邮件，只拉起邮箱窗口（由 mail-app 显示引导）。
@@ -40,7 +40,9 @@ pub fn open_mail_app_hint() {
         diag::log("mail", "mail-app.exe 不存在，无法打开邮箱");
         return;
     };
-    shell_open(&exe.to_string_lossy(), None);
+    if let Err(e) = astrabar::core::system::child_job::spawn(&exe, &[] as &[&str]) {
+        diag::log("mail", format!("启动 mail-app 失败: {e}"));
+    }
 }
 
 /// watch 消息 → 主程序 UiEvent 的桥接句柄。
@@ -103,31 +105,13 @@ fn spawn_watch() {
         diag::log("mail", "mail-watch.exe 不存在");
         return;
     };
-    // 用 CREATE_NO_WINDOW，避免控制台一闪；watch 无窗口，不抢占焦点。
-    use windows::Win32::System::Threading::{
-        CreateProcessW, CREATE_NO_WINDOW, PROCESS_INFORMATION, STARTUPINFOW,
-    };
-    let mut cmd: Vec<u16> = format!("\"{}\"\0", exe.to_string_lossy()).encode_utf16().collect();
-    let si = STARTUPINFOW::default();
-    let mut pi = PROCESS_INFORMATION::default();
-    let ok = unsafe {
-        CreateProcessW(
-            None,
-            Some(windows::core::PWSTR(cmd.as_mut_ptr())),
-            None,
-            None,
-            false,
-            CREATE_NO_WINDOW,
-            None,
-            None,
-            &si,
-            &mut pi,
-        )
-    };
-    if ok.is_ok() {
-        unsafe {
-            let _ = windows::Win32::Foundation::CloseHandle(pi.hThread);
-            let _ = windows::Win32::Foundation::CloseHandle(pi.hProcess);
-        }
+    // CREATE_NO_WINDOW 避免控制台一闪；spawn_with_flags 统一做挂起 → 入作业 → 恢复。
+    use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+    if let Err(e) = astrabar::core::system::child_job::spawn_with_flags(
+        &exe,
+        &[] as &[&str],
+        CREATE_NO_WINDOW,
+    ) {
+        diag::log("mail", format!("启动 mail-watch 失败: {e}"));
     }
 }

@@ -106,10 +106,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "astrabar-calendar-app"
+version = "0.1.0"
+dependencies = [
+ "astrabar",
+ "astrabar-ui-style",
+ "chrono",
+ "dioxus",
+ "lunar-rs",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "astrabar-mail-app"
 version = "0.1.0"
 dependencies = [
  "astrabar",
+ "astrabar-ui-style",
  "dioxus",
  "serde_json",
  "tokio",
@@ -120,6 +134,7 @@ name = "astrabar-quick-panel"
 version = "0.1.0"
 dependencies = [
  "astrabar",
+ "astrabar-ui-style",
  "dioxus",
  "serde_json",
  "tokio",
@@ -130,10 +145,19 @@ name = "astrabar-settings-ui"
 version = "0.1.0"
 dependencies = [
  "astrabar",
+ "astrabar-ui-style",
  "base64 0.22.1",
  "dioxus",
  "serde_json",
  "tokio",
+ "windows 0.101.0",
+]
+
+[[package]]
+name = "astrabar-ui-style"
+version = "0.1.0"
+dependencies = [
+ "dioxus",
  "windows 0.101.0",
 ]
 
@@ -2572,6 +2596,12 @@ checksum = "0fae87c125b03c1d2c0150c90365d7d6bcc53fb73a9acaef207d2d065860f062"
 dependencies = [
  "imgref",
 ]
+
+[[package]]
+name = "lunar-rs"
+version = "1.0.0-rc1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95e5de2c9e5eda6ad9eb53ba75c97084b9288d12226f984174c8d10aa2f8b5c7"
 
 [[package]]
 name = "mac"

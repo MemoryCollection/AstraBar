@@ -1,3 +1,4 @@
+#![allow(non_snake_case)]
 //! 自绘右键菜单：与 Dock / 胶囊同一套配色和圆角，替掉系统菜单的白色方块。
 //!
 //! 一个 TOPMOST + LAYERED + NOACTIVATE 分层窗 + 一张 DIB，关闭时 ShowWindow(false)，
@@ -19,11 +20,11 @@ const ITEM_H: f32 = 34.0;
 const PAD: f32 = 8.0;
 const SEP_H: f32 = 9.0;
 
-const PANEL: u32 = 0xF524242A;
-const BORDER: u32 = 0x30FFFFFF;
-const HOVER: u32 = 0x2EFFFFFF;
-const TEXT: u32 = 0xFFF2F2F6;
-const FAINT: u32 = 0xFF85858E;
+fn PANEL() -> u32 { crate::palette::popup_panel() }
+fn BORDER() -> u32 { crate::palette::popup_border() }
+fn HOVER() -> u32 { crate::palette::popup_hover() }
+fn TEXT() -> u32 { crate::palette::text() }
+fn FAINT() -> u32 { crate::palette::text_faint() }
 
 #[derive(Clone, Debug)]
 pub enum MenuLine {
@@ -249,11 +250,11 @@ impl PopupMenu {
             self.width as f32,
             self.height as f32,
             11.0 * s,
-            PANEL,
+            PANEL(),
         );
         // 一圈极淡描边：深色背景在浅色桌面上不至于糊成一块。
-        self.canvas.draw_line(1.0, 1.0, self.width as f32 - 1.0, 1.0, BORDER, 1.0);
-        self.canvas.draw_line(1.0, self.height as f32 - 1.0, self.width as f32 - 1.0, self.height as f32 - 1.0, BORDER, 1.0);
+        self.canvas.draw_line(1.0, 1.0, self.width as f32 - 1.0, 1.0, BORDER(), 1.0);
+        self.canvas.draw_line(1.0, self.height as f32 - 1.0, self.width as f32 - 1.0, self.height as f32 - 1.0, BORDER(), 1.0);
 
         let mut cy = PAD;
         for (index, line) in self.lines.iter().enumerate() {
@@ -266,7 +267,7 @@ impl PopupMenu {
                             self.width as f32 - 12.0 * s,
                             (ITEM_H - 2.0) * s,
                             7.0 * s,
-                            HOVER,
+                            HOVER(),
                         );
                     }
                     self.canvas.draw_text(
@@ -277,7 +278,7 @@ impl PopupMenu {
                         ITEM_H * s,
                         self.fonts.body,
                         self.fonts.format,
-                        if self.hover == Some(index) { TEXT } else { TEXT },
+                        if self.hover == Some(index) { TEXT() } else { TEXT() },
                     );
                     cy += ITEM_H;
                 }
@@ -287,13 +288,13 @@ impl PopupMenu {
                         (cy + SEP_H / 2.0) * s,
                         self.width as f32 - 32.0 * s,
                         1.0,
-                        BORDER,
+                        BORDER(),
                     );
                     cy += SEP_H;
                 }
             }
         }
-        let _ = FAINT;
+        let _ = FAINT();
         self.canvas.present(self.width, self.height);
     }
 }

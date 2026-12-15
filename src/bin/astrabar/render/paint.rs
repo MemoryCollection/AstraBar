@@ -6,6 +6,19 @@
 use super::*;
 use crate::render::pool;
 
+/// 玻璃面板统一配色：胶囊与 Dock 共用，深浅取值集中在 palette，两处底材观感一致。
+/// 投影是纯黑半透明，深浅主题通用，留作常量。
+const GLASS_SHEEN_BOTTOM: u32 = 0x00FFFFFF;
+const GLASS_SHADOW_OUTER: u32 = 0x1C000000;
+const GLASS_SHADOW: u32 = 0x40000000;
+
+/// 玻璃面板的轮廓：普通四角圆角，或吸顶胶囊的双肩外形。
+#[derive(Clone, Copy)]
+pub enum GlassShape {
+    Rounded { radius: f32 },
+    Sticky { shoulder_w: f32, shoulder_h: f32, bottom_r: f32 },
+}
+
 /// 造一条圆角矩形路径；四个角用 90° 圆弧拼，和 fill_rounded_rect 一致。
 pub(super) fn rounded_path(path: *mut GpPath, x: f32, y: f32, w: f32, h: f32, radius: f32) {
     let d = (radius.max(0.5) * 2.0).min(w.max(1.0)).min(h.max(1.0));
@@ -16,6 +29,226 @@ pub(super) fn rounded_path(path: *mut GpPath, x: f32, y: f32, w: f32, h: f32, ra
         let _ = GdipAddPathArc(path, x, y + h - d, d, d, 90.0, 90.0);
         let _ = GdipClosePathFigure(path);
     }
+}
+
+/// 吸顶胶囊外形路径：顶边铺满，两角内凹收肩，底部大圆角。
+/// 实色填充与玻璃面板共用同一条路径，切换主题时轮廓不会漂移。
+pub(super) fn sticky_path(
+    path: *mut GpPath,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    shoulder_w: f32,
+    shoulder_h: f32,
+    bottom_r: f32,
+) {
+    let sw = shoulder_w.min(w / 3.0).max(1.0);
+    let sh = shoulder_h.min(h / 3.0).max(1.0);
+    let br = bottom_r.min((h - sh) / 2.0).max(1.0);
+    unsafe {
+        // 顶边贴住屏幕上沿，整条铺满。
+        let _ = GdipAddPathLine(path, x, y, x + w, y);
+        // 右肩：从右上角内收到主体宽度。
+        let _ = GdipAddPathBezier(
+            path, x + w, y, x + w - sw * 0.5, y, x + w - sw, y + sh * 0.35, x + w - sw, y + sh,
+        );
+        let _ = GdipAddPathLine(path, x + w - sw, y + sh, x + w - sw, y + h - br);
+        let d = br * 2.0;
+        let _ = GdipAddPathArc(path, x + w - sw - d, y + h - d, d, d, 0.0, 90.0);
+        let _ = GdipAddPathLine(path, x + w - sw - br, y + h, x + sw + br, y + h);
+        let _ = GdipAddPathArc(path, x + sw, y + h - d, d, d, 90.0, 90.0);
+        let _ = GdipAddPathLine(path, x + sw, y + h - br, x + sw, y + sh);
+        // 左肩：凹曲线回到左上角。
+        let _ = GdipAddPathBezier(
+            path, x + sw, y + sh, x + sw, y + sh * 0.35, x + sw * 0.5, y, x, y,
+        );
+        let _ = GdipClosePathFigure(path);
+    }
+}
+
+fn build_glass_path(path: *mut GpPath, x: f32, y: f32, w: f32, h: f32, shape: GlassShape) {
+    match shape {
+        GlassShape::Rounded { radius } => rounded_path(path, x, y, w, h, radius),
+        GlassShape::Sticky { shoulder_w, shoulder_h, bottom_r } => {
+            sticky_path(path, x, y, w, h, shoulder_w, shoulder_h, bottom_r)
+        }
+    }
+}
+
+fn inset_shape(shape: GlassShape, inset: f32) -> GlassShape {
+    match shape {
+        GlassShape::Rounded { radius } => GlassShape::Rounded { radius: (radius - inset).max(1.0) },
+        GlassShape::Sticky { shoulder_w, shoulder_h, bottom_r } => GlassShape::Sticky {
+            shoulder_w: (shoulder_w - inset).max(1.0),
+            shoulder_h: (shoulder_h - inset).max(1.0),
+            bottom_r: (bottom_r - inset).max(1.0),
+        },
+    }
+}
+
+/// 沿路径做竖直渐变；渐变矩形决定起止色，不受路径边界影响。
+fn fill_path_vertical(
+    canvas: &Canvas,
+    path: *mut GpPath,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    top: u32,
+    bottom: u32,
+) {
+    let rect = RectF { X: x, Y: y, Width: w, Height: h.max(1.0) };
+    let mut brush: *mut GpLineGradient = std::ptr::null_mut();
+    let status = unsafe {
+        GdipCreateLineBrushFromRect(
+            &rect,
+            top,
+            bottom,
+            LinearGradientModeVertical,
+            WrapModeTile,
+            &mut brush,
+        )
+    };
+    if status_ok(status) && !brush.is_null() {
+        unsafe {
+            let _ = GdipFillPath(canvas.graphics, brush as *mut GpBrush, path);
+            let _ = GdipDeleteBrush(brush as *mut GpBrush);
+        }
+    }
+}
+
+/// 追加一层裁剪，不替换外层裁剪：Dock 动画期局部重绘已经推入了一层 clip。
+fn push_intersect_clip(canvas: &Canvas, x: f32, y: f32, w: f32, h: f32) -> Option<u32> {
+    let mut state = 0u32;
+    if !status_ok(unsafe { GdipSaveGraphics(canvas.graphics, &mut state) }) {
+        return None;
+    }
+    unsafe {
+        GdipSetClipRectI(
+            canvas.graphics,
+            x.round() as i32,
+            y.round() as i32,
+            w.round() as i32,
+            h.max(1.0).round() as i32,
+            CombineModeIntersect,
+        );
+    }
+    Some(state)
+}
+
+fn pop_intersect_clip(canvas: &Canvas, state: Option<u32>) {
+    if let Some(state) = state {
+        unsafe {
+            let _ = GdipRestoreGraphics(canvas.graphics, state);
+        }
+    }
+}
+
+/// 玻璃面板：半透明渐变底 + 上沿高光 + 细描边。
+/// 胶囊与 Dock 都走这里，唯一的差异只是传入的轮廓和 scale。
+pub fn glass_panel(
+    canvas: &Canvas,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    shape: GlassShape,
+    scale: f32,
+    highlight_h: f32,
+) {
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    canvas.mark_dirty(x - 2.0, y - 2.0, w + 4.0, h + 4.0);
+    let inset = scale.max(1.0);
+    // 展开态胶囊比收起态高得多，高光必须锁在首行附近，不能铺满半块面板。
+    let highlight_h = highlight_h.clamp(inset * 2.0, h);
+
+    pool::with_path(|path| {
+        build_glass_path(path, x, y, w, h, shape);
+        fill_path_vertical(canvas, path, x, y, w, h, crate::palette::glass_fill_top(), crate::palette::glass_fill_bottom());
+    });
+
+    // 上半部一层极淡的白光，让面板有「玻璃厚度」，不是纯色蒙版。
+    let state = push_intersect_clip(canvas, x, y, w, highlight_h);
+    pool::with_path(|path| {
+        build_glass_path(path, x, y, w, h, shape);
+        fill_path_vertical(
+            canvas,
+            path,
+            x,
+            y,
+            w,
+            highlight_h,
+            crate::palette::glass_sheen_top(),
+            GLASS_SHEEN_BOTTOM,
+        );
+    });
+    pop_intersect_clip(canvas, state);
+
+    // 描边往里收一格，整条线都落在窗口内，不会被分层窗边缘裁掉一半。
+    let inner = inset_shape(shape, inset);
+    let ix = x + inset;
+    let iy = y + inset;
+    let iw = (w - inset * 2.0).max(1.0);
+    let ih = (h - inset * 2.0).max(1.0);
+    pool::with_path(|path| {
+        build_glass_path(path, ix, iy, iw, ih, inner);
+        pool::with_pen(crate::palette::glass_edge(), inset, |pen| unsafe {
+            let _ = GdipDrawPath(canvas.graphics, pen, path);
+        });
+    });
+    let state = push_intersect_clip(canvas, x, y, w, highlight_h);
+    pool::with_path(|path| {
+        build_glass_path(path, ix, iy, iw, ih, inner);
+        pool::with_pen(crate::palette::glass_top_edge(), inset, |pen| unsafe {
+            let _ = GdipDrawPath(canvas.graphics, pen, path);
+        });
+    });
+    pop_intersect_clip(canvas, state);
+}
+
+/// 玻璃主题的图标底板：圆角色块 + 两层错开的淡黑投影。
+/// Dock 图标与胶囊悬停芯片共用，保证「浮在磨砂面板上」的观感一致。
+#[allow(clippy::too_many_arguments)]
+pub fn glass_icon_tile(
+    canvas: &Canvas,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    radius: f32,
+    scale: f32,
+    highlighted: bool,
+) {
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let pad = scale.max(1.0);
+    canvas.mark_dirty(x - pad * 2.0, y - pad * 2.0, w + pad * 4.0, h + pad * 5.0);
+
+    // 外层散得开、内层贴着底板，两层叠出柔和的浮起感。
+    pool::with_path(|path| {
+        rounded_path(path, x - pad, y - pad, w + pad * 2.0, h + pad * 2.0, radius + pad);
+        pool::with_brush(GLASS_SHADOW_OUTER, |brush| unsafe {
+            let _ = GdipFillPath(canvas.graphics, brush, path);
+        });
+    });
+    pool::with_path(|path| {
+        rounded_path(path, x - pad * 0.5, y, w + pad, h + pad, radius + pad * 0.5);
+        pool::with_brush(GLASS_SHADOW, |brush| unsafe {
+            let _ = GdipFillPath(canvas.graphics, brush, path);
+        });
+    });
+
+    let color = if highlighted { crate::palette::glass_tile_hover() } else { crate::palette::glass_tile() };
+    pool::with_path(|path| {
+        rounded_path(path, x, y, w, h, radius);
+        pool::with_brush(color, |brush| unsafe {
+            let _ = GdipFillPath(canvas.graphics, brush, path);
+        });
+    });
 }
 
 /// 竖直渐变填充的圆角矩形：`top` 在上、`bottom` 在下。
@@ -32,26 +265,9 @@ pub fn rounded_gradient(
     bottom: u32,
 ) {
     canvas.set_dirty(x, y, w, h);
-    let rect = RectF { X: x, Y: y, Width: w, Height: h };
     pool::with_path(|path| {
         rounded_path(path, x, y, w, h, radius);
-        let mut brush: *mut GpLineGradient = std::ptr::null_mut();
-        let status = unsafe {
-            GdipCreateLineBrushFromRect(
-                &rect,
-                top,
-                bottom,
-                LinearGradientModeVertical,
-                WrapModeTile,
-                &mut brush,
-            )
-        };
-        if status_ok(status) && !brush.is_null() {
-            unsafe {
-                let _ = GdipFillPath(canvas.graphics, brush as *mut GpBrush, path);
-                let _ = GdipDeleteBrush(brush as *mut GpBrush);
-            }
-        }
+        fill_path_vertical(canvas, path, x, y, w, h, top, bottom);
     });
 }
 

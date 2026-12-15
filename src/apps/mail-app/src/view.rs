@@ -140,9 +140,11 @@ pub fn app() -> Element {
         }
     });
     let state = store.read();
+    let light = astrabar::core::color_mode::load_is_light();
+    let css = astrabar_ui_style::with_local_mode(STYLE, light);
 
     rsx! {
-        style { {STYLE} }
+        style { {css} }
         div { class: "app",
             header { class: "topbar",
                 span { class: "brand", "邮箱" }

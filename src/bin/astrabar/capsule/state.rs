@@ -8,12 +8,24 @@ pub enum ChipIcon {
     Clipboard,
 }
 
+/// 首行的一段落点：日期点击唤日历，时间暂留（后期再定），其余是模块芯片。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowAction {
+    None,
+    OpenCalendar,
+    Module(CapsuleModule),
+}
+
 pub struct CapsuleRowItem {
     pub text: String,
     pub font: *mut GpFont,
     pub color: u32,
     /// 点击首行这段文案时选中哪个模块；时间等中性信息为 None。
     pub module: Option<CapsuleModule>,
+    /// 统一的命中语义：日期=唤日历、时间=None（仅 hover）、其余=模块。
+    pub action: RowAction,
+    /// 是否显示 hover 高亮与手型光标（日期/时间/模块都要反馈）。
+    pub interactive: bool,
     pub icon: Option<ChipIcon>,
     pub chip_color: u32,
     pub text_w: f32,
@@ -130,8 +142,10 @@ pub struct CapsuleWindow {
     pub expanded: bool,
     /// 展开时记下前台窗口；一旦用户切走就自动收起。
     pub focus_hwnd: Option<HWND>,
-    /// 首行当前悬停的模块芯片，绘制高亮与光标共用。
+    /// 首行当前悬停的模块芯片，绘制高亮与光标共用（模块芯片用）。
     pub hover_module: Option<CapsuleModule>,
+    /// 首行当前悬停的项索引（日期/时间也要 hover 反馈，模块仍走 hover_module）。
+    pub hover_index: Option<usize>,
     pub tracking: bool,
     /// 收起态按首行内容实测的宽度，展开时只更新、不立即套用。
     pub collapsed_width: f32,

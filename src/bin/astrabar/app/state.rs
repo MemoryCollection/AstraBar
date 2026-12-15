@@ -50,6 +50,8 @@ pub struct AppState {
     /// 天气配置戳：Slint 设置进程写 qweather.conf 后触发取数线程重读。
     pub weather_stamp: Option<SystemTime>,
     pub last_config_check: Instant,
+    /// 日历到期提醒的检查节流（每 30 秒一次）。
+    pub last_calendar_check: Instant,
     pub last_generation: u64,
     pub last_clock_secs: i64,
 }

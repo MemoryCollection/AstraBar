@@ -115,16 +115,19 @@ Windows 桌面外壳：抬眼有时间和天气，低头开应用、调设置，
 
 需要 Rust stable 与 MSVC 构建工具。
 
+**改完代码后，先跑一遍发布构建确认没有问题：**
+
 ```powershell
-cargo build --release --bin astrabar
+cargo build --release --workspace
+```
+
+六个可执行文件会一次性生成到 `target\release\`。这个目录里的就是正式版，本机直接运行即可，不需要再复制到别处：
+
+```powershell
 .\target\release\astrabar.exe
 ```
 
-消息监听与守护进程为独立可执行文件：
-
-```powershell
-cargo build --release --bin astrabar-mail-watch --bin astrabar-guard
-```
+除主程序外，守护进程、邮件监听、设置页、快速设置和邮箱窗口都由上面这条命令一并产出，无需单独构建。
 
 </details>
 

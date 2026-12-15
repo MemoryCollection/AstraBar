@@ -91,7 +91,7 @@ pub fn draw_hourly_chart(
     width: f32,
     hourly: &[Hourly],
 ) -> bool {
-    canvas.fill_rounded_rect(left, top, width, 66.0 * s, 10.0 * s, CHART_BG);
+    canvas.fill_rounded_rect(left, top, width, 66.0 * s, 10.0 * s, CHART_BG());
     canvas.draw_text(
         "逐小时气温 · 降水概率",
         left + 10.0 * s,
@@ -100,7 +100,7 @@ pub fn draw_hourly_chart(
         14.0 * s,
         fonts.tiny,
         fonts.format,
-        TEXT_FAINT,
+        TEXT_FAINT(),
     );
 
     pub const MAX_POINTS: usize = 12;
@@ -118,7 +118,7 @@ pub fn draw_hourly_chart(
             30.0 * s,
             fonts.small,
             fonts.center_format,
-            TEXT_FAINT,
+            TEXT_FAINT(),
         );
         return false;
     }
@@ -143,7 +143,7 @@ pub fn draw_hourly_chart(
 
     // 网格：上下边界 + 中线，弱到不抢曲线。
     for y in [plot_top, (plot_top + plot_bottom) / 2.0, plot_bottom] {
-        canvas.draw_line(plot_left, y, plot_right, y, GRID, s.max(1.0));
+        canvas.draw_line(plot_left, y, plot_right, y, GRID(), s.max(1.0));
     }
 
     let step = if samples.len() == 1 {
@@ -170,7 +170,7 @@ pub fn draw_hourly_chart(
             plot_bottom - bh,
             bar_w,
             bh,
-            BAR,
+            BAR(),
         );
     }
 
@@ -178,10 +178,10 @@ pub fn draw_hourly_chart(
     let mut area = points.clone();
     area.push((plot_right, plot_bottom));
     area.push((plot_left, plot_bottom));
-    canvas.fill_polygon(&area, AREA);
-    canvas.draw_curve(&points, ACCENT, 1.6 * s, 0.5);
+    canvas.fill_polygon(&area, AREA());
+    canvas.draw_curve(&points, ACCENT(), 1.6 * s, 0.5);
     for (x, y) in &points {
-        canvas.draw_dot(*x, *y, 2.2 * s, ACCENT);
+        canvas.draw_dot(*x, *y, 2.2 * s, ACCENT());
     }
 
     // 温度标签：按点的高低自动放到上方或下方，避免压到标题/时间轴。
@@ -191,7 +191,7 @@ pub fn draw_hourly_chart(
         }
         let label = format!("{}°", temps[i].round() as i32);
         let ty = if *y < top + 34.0 * s { *y + 3.0 * s } else { *y - 14.0 * s };
-        draw_centered(canvas, &label, *x, ty, 12.0 * s, fonts.tiny, fonts, TEXT_DIM);
+        draw_centered(canvas, &label, *x, ty, 12.0 * s, fonts.tiny, fonts, TEXT_DIM());
     }
 
     // 时间轴：隔一个点标一次，整点时只显示 HH。
@@ -209,7 +209,7 @@ pub fn draw_hourly_chart(
             12.0 * s,
             fonts.tiny,
             fonts,
-            TEXT_FAINT,
+            TEXT_FAINT(),
         );
     }
     true

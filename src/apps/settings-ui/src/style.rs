@@ -8,7 +8,9 @@ pub const STYLE: &str = r#"
         font-size: 13px; line-height: 1.5; color: #f2f2f6;
         background: #1e2027; overflow: hidden;
     }
-    .app { display: flex; height: 100vh; }
+    /* 外壳纵向排：自绘标题栏固定高，下面的内容区吃掉剩余高度。 */
+    .shell { display: flex; flex-direction: column; height: 100vh; }
+    .app { display: flex; flex: 1; min-height: 0; }
     .sidebar {
         width: 190px; flex: 0 0 190px; padding: 14px 12px;
         background: #191b21; display: flex; flex-direction: column; gap: 7px;

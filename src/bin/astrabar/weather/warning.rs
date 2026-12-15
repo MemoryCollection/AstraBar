@@ -133,7 +133,7 @@ pub fn draw_warning_band(
     let accent = warning_accent(&warnings[0]);
 
     // 中性深色卡片底 + 左侧等级色竖条：比整块染成等级色更干净，也和逐时图表区分开。
-    canvas.fill_rounded_rect(pad, y0 + 4.0 * s, inner_w, band_h - 8.0 * s, 9.0 * s, 0x1EFFFFFF);
+    canvas.fill_rounded_rect(pad, y0 + 4.0 * s, inner_w, band_h - 8.0 * s, 9.0 * s, crate::palette::wx_band_bg());
     canvas.fill_rounded_rect(pad, y0 + 4.0 * s, 3.0 * s, band_h - 8.0 * s, 1.5 * s, accent);
 
     let icon = 20.0 * s;
@@ -145,8 +145,8 @@ pub fn draw_warning_band(
     if !expanded {
         let w = &warnings[0];
         canvas.fill_rounded_rect(ix, y0 + 11.0 * s, icon, icon, icon / 2.0, accent);
-        canvas.draw_text("!", ix, y0 + 11.0 * s, icon, icon, fonts.body_bold, fonts.center_format, 0xFFFFFFFF);
-        canvas.draw_text(&warning_title(w), tx, y0 + 7.0 * s, text_max, 17.0 * s, fonts.body_bold, fonts.format, TEXT);
+        canvas.draw_text("!", ix, y0 + 11.0 * s, icon, icon, fonts.body_bold, fonts.center_format, crate::palette::wx_bang());
+        canvas.draw_text(&warning_title(w), tx, y0 + 7.0 * s, text_max, 17.0 * s, fonts.body_bold, fonts.format, TEXT());
         // 正文按实测字宽折成两行、末行省略号；不再按字符数硬截断在半个句子上。
         let rows = warn_text_rows(canvas, fonts, &w.text, text_max, WARN_TEXT_ROWS);
         for (r, line) in rows.iter().enumerate() {
@@ -161,7 +161,7 @@ pub fn draw_warning_band(
                 13.0 * s,
                 fonts.tiny,
                 fonts.format,
-                TEXT_DIM,
+                TEXT_DIM(),
             );
         }
         let label = if warnings.len() > 1 {
@@ -194,12 +194,12 @@ pub fn draw_warning_band(
                 WARN_TEXT_H * s,
                 fonts.tiny,
                 fonts.format,
-                TEXT_DIM,
+                TEXT_DIM(),
             );
         }
         if i + 1 < warnings.len() {
             let sep = ry + (row_step - 2.0) * s;
-            canvas.draw_line(pad + 10.0 * s, sep, pad + inner_w - 10.0 * s, sep, DIVIDER, s.max(1.0));
+            canvas.draw_line(pad + 10.0 * s, sep, pad + inner_w - 10.0 * s, sep, DIVIDER(), s.max(1.0));
         }
     }
     draw_hint_pill(canvas, fonts, s, pad, inner_w, y0 + 7.0 * s, accent, "收起 ▴");

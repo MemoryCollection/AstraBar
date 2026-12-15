@@ -1,3 +1,4 @@
+#![allow(non_snake_case)]
 #![allow(unused_imports)]
 //! 开始菜单：固定应用宫格 + 默认收起的「所有应用」+ 底部系统按钮。
 //!
@@ -29,20 +30,20 @@ const RADIUS: f32 = 16.0;
 
 /// 面板实色：分层窗逐像素 alpha 只能实色混合（真毛玻璃要 DWM），
 /// 半透明会让桌面文字透上来糊成一片灰底，所以直接给不透明底色。
-const PANEL_TOP: u32 = 0xFF23232B;
-const PANEL_BOTTOM: u32 = 0xFF16161B;
-const BORDER: u32 = 0x28FFFFFF;
-const HAIRLINE: u32 = 0x1CFFFFFF;
-const CARD: u32 = 0x14FFFFFF;
-const CARD_HOVER: u32 = 0x24FFFFFF;
+fn PANEL_TOP() -> u32 { crate::palette::menu_panel_top() }
+fn PANEL_BOTTOM() -> u32 { crate::palette::menu_panel_bottom() }
+fn BORDER() -> u32 { crate::palette::menu_border() }
+fn HAIRLINE() -> u32 { crate::palette::menu_hairline() }
+fn CARD() -> u32 { crate::palette::menu_card() }
+fn CARD_HOVER() -> u32 { crate::palette::menu_card_hover() }
 /// 宫格悬停用一点冷色：纯白高亮在深底上会发灰，淡蓝跟底部「设置」按钮呼应。
-const CELL_HOVER: u32 = 0x185B9DFF;
-const TEXT: u32 = 0xFFF2F2F6;
-const DIM: u32 = 0xFFB4B4BE;
-const FAINT: u32 = 0xFF7E7E8A;
-const ACCENT: u32 = 0xFF5B9DFF;
-const ACCENT_SOFT: u32 = 0x305B9DFF;
-const ACCENT_TEXT: u32 = 0xFFDCEAFF;
+fn CELL_HOVER() -> u32 { crate::palette::menu_cell_hover() }
+fn TEXT() -> u32 { crate::palette::text() }
+fn DIM() -> u32 { crate::palette::menu_dim() }
+fn FAINT() -> u32 { crate::palette::menu_faint() }
+fn ACCENT() -> u32 { crate::palette::menu_accent() }
+fn ACCENT_SOFT() -> u32 { crate::palette::menu_accent_soft() }
+fn ACCENT_TEXT() -> u32 { crate::palette::menu_accent_text() }
 
 // ---- split modules ----
 mod config;

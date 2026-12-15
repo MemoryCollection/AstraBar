@@ -29,6 +29,10 @@ fn write_json(path: impl AsRef<Path>, text: &str) -> Result<(), String> {
 #[derive(Clone, Debug)]
 pub struct GeneralSettings {
     pub show_tray_icon: bool,
+    /// 顶部胶囊与 Dock 共用的外观主题：classic / glass。
+    pub ui_theme: String,
+    /// 明暗模式：system（跟随系统）/ dark / light，作用于所有窗口。
+    pub color_mode: String,
     pub capsule_style: String,
     pub capsule_font_scale: f32,
     pub capsule_scale: f32,
@@ -47,6 +51,8 @@ impl Default for GeneralSettings {
     fn default() -> Self {
         Self {
             show_tray_icon: true,
+            ui_theme: "classic".into(),
+            color_mode: "dark".into(),
             capsule_style: "sticky".into(),
             capsule_font_scale: 1.15,
             capsule_scale: 1.0,
@@ -75,6 +81,8 @@ impl GeneralSettings {
         };
         Self {
             show_tray_icon: get_bool("show_tray_icon", true),
+            ui_theme: get_str("ui_theme", "classic"),
+            color_mode: get_str("color_mode", "dark"),
             capsule_style: get_str("capsule_style", "sticky"),
             capsule_font_scale: get_f32("capsule_font_scale", 1.15),
             capsule_scale: get_f32("capsule_scale", 1.0),
@@ -92,6 +100,8 @@ impl GeneralSettings {
     pub fn save(&self) -> Result<(), String> {
         let text = serde_json::to_string_pretty(&serde_json::json!({
             "show_tray_icon": self.show_tray_icon,
+            "ui_theme": self.ui_theme,
+            "color_mode": self.color_mode,
             "capsule_style": self.capsule_style,
             "capsule_font_scale": self.capsule_font_scale,
             "settings_font_scale": self.settings_font_scale,
@@ -229,6 +239,15 @@ pub fn weather_config_path() -> PathBuf {
     config_path_for("qweather.conf")
 }
 
+/// 飞书日历配置：与主程序共用 data/feishu.json。
+pub fn load_feishu() -> astrabar::core::calendar::model::FeishuConfig {
+    astrabar::core::calendar::store::load_config()
+}
+
+pub fn save_feishu(config: &astrabar::core::calendar::model::FeishuConfig) -> Result<(), String> {
+    astrabar::core::calendar::store::save_config(config)
+}
+
 /// 和风 Ed25519 密钥对固定存放在主程序 data 目录（与 qweather.conf 同目录）。
 pub fn weather_key_paths() -> (PathBuf, PathBuf) {
     let dir = weather_config_path()
@@ -291,6 +310,8 @@ mod tests {
     fn general_defaults_match_main_program() {
         let g = GeneralSettings::default();
         assert!(g.show_tray_icon);
+        assert_eq!(g.ui_theme, "classic");
+        assert_eq!(g.color_mode, "dark");
         assert_eq!(g.capsule_style, "sticky");
         assert_eq!(g.capsule_font_scale, 1.15);
         assert_eq!(g.settings_font_scale, 1.0);

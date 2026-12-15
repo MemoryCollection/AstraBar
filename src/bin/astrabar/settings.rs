@@ -31,6 +31,19 @@ impl CapsuleStyle {
     }
 }
 
+/// 顶部胶囊与 Dock 共用的外观主题：经典为现有绘制，玻璃为圆角透亮的风格。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UiTheme {
+    Classic,
+    Glass,
+}
+
+impl UiTheme {
+    fn from_config(value: &str) -> Self {
+        if value == "glass" { Self::Glass } else { Self::Classic }
+    }
+}
+
 fn clamp_font_scale(value: f32) -> f32 {
     if value.is_finite() { value.clamp(CAPSULE_FONT_SCALE_MIN, CAPSULE_FONT_SCALE_MAX) }
     else { CAPSULE_FONT_SCALE_DEFAULT }
@@ -60,6 +73,15 @@ fn load_f32(key: &str, default: f32) -> f32 {
 
 pub fn load_capsule_style() -> CapsuleStyle {
     CapsuleStyle::from_config(&load_string("capsule_style", "sticky"))
+}
+
+pub fn load_ui_theme() -> UiTheme {
+    UiTheme::from_config(&load_string("ui_theme", "classic"))
+}
+
+/// 明暗模式：与子应用共用 core 的三态解析，读同一份 settings.json。
+pub fn load_color_mode() -> astrabar::core::color_mode::ColorMode {
+    astrabar::core::color_mode::load_color_mode(&config_path_for("settings.json"))
 }
 
 pub fn load_capsule_font_scale() -> f32 {

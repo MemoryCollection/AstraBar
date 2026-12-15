@@ -3,19 +3,20 @@
 
 use std::collections::HashMap;
 
+use astrabar::core::calendar::model::FeishuConfig;
 use astrabar::core::config::MailAccount;
 use astrabar::core::weather::QWeatherConfig;
 use astrabar::core::wifi_locations::WifiLocationConfig;
 
 use crate::config::{
-    load_accounts, load_start_pins, load_weather_config, load_tray_snapshot, DockConfig,
+    load_accounts, load_feishu, load_start_pins, load_weather_config, load_tray_snapshot, DockConfig,
     GeneralSettings, ModuleFlags, StartPin,
 };
 
 use base64::Engine as _;
 
-pub const PAGES: [&str; 8] =
-    ["常规", "顶部胶囊", "Dock", "天气", "邮箱", "剪贴板", "开始菜单", "微信"];
+pub const PAGES: [&str; 9] =
+    ["常规", "顶部胶囊", "Dock", "天气", "邮箱", "日历", "剪贴板", "开始菜单", "微信"];
 
 pub const ONLINE_UNKNOWN: i32 = 0;
 pub const ONLINE_OK: i32 = 1;
@@ -78,6 +79,11 @@ pub struct SettingsState {
     /// 新建绑定时选中的定位（默认当前天气 location）。
     pub wifi_bind_location: String,
     pub mail_status: String,
+    /// 飞书日历配置（App ID/Secret/令牌/提醒提前量）。
+    pub feishu: FeishuConfig,
+    pub feishu_status: String,
+    /// OAuth 授权中：本地回调服务在跑，按钮禁用。
+    pub feishu_authorizing: bool,
     pub start_status: String,
     /// 添加新固定项时是否勾选「以管理员身份运行」。
     pub start_admin_next: bool,
@@ -140,6 +146,9 @@ impl SettingsState {
             current_ssid: String::new(),
             wifi_bind_location: String::new(),
             mail_status: String::new(),
+            feishu: load_feishu(),
+            feishu_status: String::new(),
+            feishu_authorizing: false,
             start_status: String::new(),
             start_admin_next: false,
             mail_form_open: false,

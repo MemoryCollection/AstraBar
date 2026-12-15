@@ -8,6 +8,7 @@ use crate::state::{parse_percent, SettingsState};
 pub fn view() -> Element {
     let mut st = use_context::<Signal<SettingsState>>();
     let s = st.read();
+    let theme = s.general.ui_theme.clone();
     let style = s.general.capsule_style.clone();
     let dedupe = s.general.dock_dedupe_tray_windows;
     let font_pct = s.pct[1];
@@ -17,6 +18,13 @@ pub fn view() -> Element {
     rsx! {
         {section("入口与交互", rsx! {
             {hint("右键顶部胶囊打开设置窗口；点击芯片展开对应模块，点其他芯片直接切换。")}
+        })}
+        {section("外观主题", rsx! {
+            {hint("经典为现有样式；玻璃质感是渐变底材+上沿高光的透亮风格，同时作用于顶部胶囊与 Dock。点「应用」后约 2 秒生效。")}
+            div { class: "row",
+                {btn("经典", theme == "classic", false, move |_| st.write().general.ui_theme = "classic".into())}
+                {btn("玻璃质感", theme == "glass", false, move |_| st.write().general.ui_theme = "glass".into())}
+            }
         })}
         {section("胶囊外观", rsx! {
             {hint("吸顶贴边无间距；胶囊距顶 6px。修改后点「应用」生效。")}

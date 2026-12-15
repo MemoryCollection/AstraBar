@@ -1,3 +1,4 @@
+pub mod calendar;
 pub mod capsule;
 pub mod clipboard;
 pub mod dock;

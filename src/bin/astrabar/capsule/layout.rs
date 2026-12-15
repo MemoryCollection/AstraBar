@@ -37,6 +37,7 @@ impl CapsuleWindow {
             expanded: false,
             focus_hwnd: None,
             hover_module: None,
+            hover_index: None,
             tracking: false,
             collapsed_width: metrics.capsule_width as f32,
             current_width: metrics.capsule_width as f32,
@@ -54,10 +55,13 @@ impl CapsuleWindow {
         })
     }
 
-    /// 窗口顶边：吸顶模式贴显示器上沿并上溢 1px 消掉抗锯齿缝，普通模式留 6 设计像素。
+    /// 窗口顶边：吸顶模式按缩放上溢，把玻璃描边的半透明顶边推到屏幕外消掉灰缝；
+    /// 普通模式留 6 设计像素。
     pub fn capsule_top(&self) -> i32 {
         match self.style {
-            settings::CapsuleStyle::Sticky => self.monitor_top - CAPSULE_STICKY_OVERSCAN,
+            settings::CapsuleStyle::Sticky => {
+                self.monitor_top - capsule_sticky_overscan(self.metrics.scale)
+            }
             settings::CapsuleStyle::Capsule => {
                 self.monitor_top + self.metrics.px(DESIGN_CAPSULE_TOP_GAP)
             }

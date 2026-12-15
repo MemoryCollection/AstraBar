@@ -22,8 +22,9 @@ use windows::Win32::Graphics::GdiPlus::{
     GdipDrawLinesI, GdipDrawPath, GdipDrawString, GdipFillEllipseI, GdipFillPath,
     GdipFillPolygonI, GdipFillRectangle, GdipFlush,
     GdipGetImageGraphicsContext, GdipGraphicsClear, GdipMeasureString, GdipResetClip,
-    GdipResetPath, GdipSetClipRectI, GdipSetCompositingMode, GdipSetInterpolationMode,
-    FillModeWinding, CompositingModeSourceCopy, CompositingModeSourceOver,
+    GdipResetPath, GdipRestoreGraphics, GdipSaveGraphics, GdipSetClipRectI,
+    GdipSetCompositingMode, GdipSetInterpolationMode,
+    FillModeWinding, CombineModeIntersect, CompositingModeSourceCopy, CompositingModeSourceOver,
     GdipSetPenEndCap, GdipSetPenLineJoin, GdipSetPenStartCap,
     GdipSetSmoothingMode, GdipSetStringFormatAlign, GdipSetStringFormatLineAlign,
     GdipSetStringFormatTrimming, GdipSetTextRenderingHint, FlushIntentionSync, RectF,
@@ -54,6 +55,8 @@ mod gdi;
 pub mod layout_cache;
 pub mod paint;
 mod pool;
+#[cfg(test)]
+mod glass_preview;
 #[cfg(test)]
 mod tests;
 

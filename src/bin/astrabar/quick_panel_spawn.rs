@@ -74,12 +74,13 @@ pub fn open_quick_panel(anchor_x: i32, bottom_y: i32) {
         eprintln!("快速设置面板程序不存在：{}", exe.display());
         return;
     }
-    let mut cmd = std::process::Command::new(&exe);
-    cmd.arg("--anchor-x")
-        .arg(anchor_x.to_string())
-        .arg("--anchor-bottom")
-        .arg(bottom_y.to_string());
-    if let Err(e) = cmd.spawn() {
+    let args = [
+        "--anchor-x".to_string(),
+        anchor_x.to_string(),
+        "--anchor-bottom".to_string(),
+        bottom_y.to_string(),
+    ];
+    if let Err(e) = astrabar::core::system::child_job::spawn(&exe, &args) {
         eprintln!("启动快速设置面板失败：{e}");
     }
 }

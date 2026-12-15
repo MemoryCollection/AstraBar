@@ -141,7 +141,7 @@ impl Canvas {
 
     /// 把一个绘制原语的声明范围并进脏区。抗锯齿会往外渗 1~2px，
     /// 四边各加 2px 余量保证预乘覆盖到每一粒渗出的像素。
-    fn mark_dirty(&self, x: f32, y: f32, w: f32, h: f32) {
+    pub(super) fn mark_dirty(&self, x: f32, y: f32, w: f32, h: f32) {
         let margin = 2;
         let x0 = (x.floor() as i32 - margin).max(0);
         let y0 = (y.floor() as i32 - margin).max(0);
@@ -295,48 +295,9 @@ impl Canvas {
         color: u32,
     ) {
         self.mark_dirty(x, y, w, h);
-        super::pool::with_path(|path| unsafe {
-            let sw = shoulder_w.min(w / 3.0).max(1.0);
-            let sh = shoulder_h.min(h / 3.0).max(1.0);
-            let br = bottom_r.min((h - sh) / 2.0).max(1.0);
-
-            // 顶边：贴住屏幕顶，整条铺满。
-            let _ = GdipAddPathLine(path, x, y, x + w, y);
-            // 右肩：从右上角快速内收到主体宽度（凹曲线，蓝底啃进来一点）。
-            let _ = GdipAddPathBezier(
-                path,
-                x + w,
-                y,
-                x + w - sw * 0.5,
-                y,
-                x + w - sw,
-                y + sh * 0.35,
-                x + w - sw,
-                y + sh,
-            );
-            let _ = GdipAddPathLine(path, x + w - sw, y + sh, x + w - sw, y + h - br);
-            // 右下圆角。
-            let d = br * 2.0;
-            let _ = GdipAddPathArc(path, x + w - sw - d, y + h - d, d, d, 0.0, 90.0);
-            let _ = GdipAddPathLine(path, x + w - sw - br, y + h, x + sw + br, y + h);
-            // 左下圆角。
-            let _ = GdipAddPathArc(path, x + sw, y + h - d, d, d, 90.0, 90.0);
-            let _ = GdipAddPathLine(path, x + sw, y + h - br, x + sw, y + sh);
-            // 左肩：凹曲线回到左上角。
-            let _ = GdipAddPathBezier(
-                path,
-                x + sw,
-                y + sh,
-                x + sw,
-                y + sh * 0.35,
-                x + sw * 0.5,
-                y,
-                x,
-                y,
-            );
-            let _ = GdipClosePathFigure(path);
-
-            super::pool::with_brush(color, |brush| {
+        super::pool::with_path(|path| {
+            super::paint::sticky_path(path, x, y, w, h, shoulder_w, shoulder_h, bottom_r);
+            super::pool::with_brush(color, |brush| unsafe {
                 let _ = GdipFillPath(self.graphics, brush, path);
             });
         });

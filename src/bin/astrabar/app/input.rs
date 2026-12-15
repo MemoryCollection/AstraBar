@@ -91,16 +91,24 @@ impl AppState {
         return Some(LRESULT(0));
     }
     if capsule.hwnd == hwnd {
-        // 首行的天气/邮箱文案就是模块入口，点到谁就展开谁的卡片。
-        let row_module = capsule
-            .row_items(shared)
-            .into_iter()
-            .find(|item| {
-                item.module.is_some()
-                    && (x as f32) >= item.x
-                    && (x as f32) <= item.x + item.w
-            })
-            .and_then(|item| item.module);
+        // 首行命中：日期唤日历、时间暂不响应、天气/邮箱/剪贴板是模块入口。
+        let row = capsule.row_items(shared);
+        let hit = row.iter().find(|item| {
+            (y as f32) <= capsule.metrics.capsule_height as f32
+                && (x as f32) >= item.x
+                && (x as f32) <= item.x + item.w
+        });
+        let row_action = hit.map(|item| item.action).unwrap_or(RowAction::None);
+        let row_module = hit.and_then(|item| item.module);
+        // 日期：拉起独立日历窗口；时间：后期再定，点空白也不误触发展开。
+        if msg == WM_LBUTTONDOWN && row_action == RowAction::OpenCalendar {
+            calendar_launch::open_calendar();
+            return Some(LRESULT(0));
+        }
+        if row_action == RowAction::None && hit.is_some() {
+            // 时间这一块暂不响应，避免点时间把天气面板展开。
+            return Some(LRESULT(0));
+        }
         if !capsule.expanded {
             if row_module == Some(CapsuleModule::Mail) {
                 open_mail_app_hint();

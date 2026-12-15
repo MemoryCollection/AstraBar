@@ -16,25 +16,47 @@ impl CapsuleWindow {
         let unread = shared.mail_unread;
         let mail_text = if unread > 0 { unread.to_string() } else { String::new() };
 
-        // (文案, 字体, 颜色, 所属模块, 图标, 图标底色)
+        // (文案, 字体, 颜色, 所属模块, 命中最义, 可交互, 图标, 图标底色)
         let mut pieces: Vec<(
             String,
             *mut GpFont,
             u32,
             Option<CapsuleModule>,
+            RowAction,
+            bool,
             Option<ChipIcon>,
             u32,
         )> = vec![
-            // 顺序：月日 星期 → 时间；两者同字号同色，中间只留窄间距。
-            (shared.date.clone(), fonts.clock, COLOR_TEXT, None, None, 0),
-            (shared.clock.clone(), fonts.clock, COLOR_TEXT, None, None, 0),
+            // 顺序：月日 星期 → 时间。日期点击唤日历，时间暂留（只给 hover 反馈）。
+            (
+                shared.date.clone(),
+                fonts.clock,
+                palette::text(),
+                None,
+                RowAction::OpenCalendar,
+                true,
+                None,
+                0,
+            ),
+            (
+                shared.clock.clone(),
+                fonts.clock,
+                palette::text(),
+                None,
+                RowAction::None,
+                true,
+                None,
+                0,
+            ),
         ];
         if self.modules.contains(&CapsuleModule::Weather) {
             pieces.push((
                 weather_text,
                 fonts.body,
-                COLOR_TEXT,
+                palette::text(),
                 Some(CapsuleModule::Weather),
+                RowAction::Module(CapsuleModule::Weather),
+                true,
                 Some(ChipIcon::Sun),
                 0xFFF5A623,
             ));
@@ -45,8 +67,10 @@ impl CapsuleWindow {
             pieces.push((
                 mail_text,
                 fonts.body,
-                COLOR_TEXT,
+                palette::text(),
                 Some(CapsuleModule::Mail),
+                RowAction::Module(CapsuleModule::Mail),
+                true,
                 Some(ChipIcon::Mail),
                 0xFF4C8DFF,
             ));
@@ -56,8 +80,10 @@ impl CapsuleWindow {
             pieces.push((
                 String::new(),
                 fonts.body,
-                COLOR_TEXT,
+                palette::text(),
                 Some(CapsuleModule::Clipboard),
+                RowAction::Module(CapsuleModule::Clipboard),
+                true,
                 Some(ChipIcon::Clipboard),
                 0xFF8E6CE8,
             ));
@@ -68,13 +94,15 @@ impl CapsuleWindow {
         // 实测墨迹：时钟/日期/芯片文字字号不同，只有按墨迹中心线对齐才整齐。
         let measured: Vec<(f32, f32, f32)> = pieces
             .iter()
-            .map(|(text, font, _, _, _, _)| {
+            .map(|(text, font, _, _, _, _, _, _)| {
                 self.canvas.measure_text_bounds(text, *font, fonts.top_format)
             })
             .collect();
         let mut out = Vec::with_capacity(pieces.len());
-        for (index, ((text, font, color, module, icon, chip_color), (ink_w, ink_y, ink_h))) in
-            pieces.into_iter().zip(measured).enumerate()
+        for (
+            (text, font, color, module, action, interactive, icon, chip_color),
+            (ink_w, ink_y, ink_h),
+        ) in pieces.into_iter().zip(measured)
         {
             let text_w = ink_w.ceil() + 2.0;
             let width = if icon.is_some() {
@@ -82,17 +110,15 @@ impl CapsuleWindow {
             } else {
                 text_w
             };
-            // 第 0 段是日期，它和时间同属一组，间距比模块芯片窄。
-            let gap_after = if index == 0 {
-                DESIGN_DATE_TIME_GAP * m.scale
-            } else {
-                m.capsule_gap
-            };
+            // 日期与时间各自可点，间距与模块一致（不再挤成一组）。
+            let gap_after = m.capsule_gap;
             out.push(CapsuleRowItem {
                 text,
                 font,
                 color,
                 module,
+                action,
+                interactive,
                 icon,
                 chip_color,
                 text_w,
@@ -189,27 +215,51 @@ impl CapsuleWindow {
         let w = self.current_width;
         let h = self.current_height;
         self.canvas.clear();
-        match self.style {
-            // 吸顶：贴住屏幕顶边，两肩内凹，底部大圆角（参考 Fuyu 收起态）。
-            settings::CapsuleStyle::Sticky => self.canvas.fill_sticky_capsule(
+        if shared.ui_theme == settings::UiTheme::Glass {
+            // 玻璃主题与普通主题共用同一套外形参数，只换底材与描边。
+            let shape = match self.style {
+                settings::CapsuleStyle::Sticky => render::paint::GlassShape::Sticky {
+                    shoulder_w: m.capsule_shoulder_w,
+                    shoulder_h: m.capsule_shoulder_h,
+                    bottom_r: m.capsule_radius,
+                },
+                settings::CapsuleStyle::Capsule => {
+                    render::paint::GlassShape::Rounded { radius: m.capsule_radius }
+                }
+            };
+            render::paint::glass_panel(
+                &self.canvas,
                 0.0,
                 0.0,
                 w,
                 h,
-                m.capsule_shoulder_w,
-                m.capsule_shoulder_h,
-                m.capsule_radius,
-                COLOR_PANEL,
-            ),
-            // 普通胶囊：四角统一圆角，窗口本身距顶边 6 设计像素。
-            settings::CapsuleStyle::Capsule => self.canvas.fill_rounded_rect(
-                0.0,
-                0.0,
-                w,
-                h,
-                m.capsule_radius,
-                COLOR_PANEL,
-            ),
+                shape,
+                m.scale,
+                m.capsule_height as f32 * 0.8,
+            );
+        } else {
+            match self.style {
+                // 吸顶：贴住屏幕顶边，两肩内凹，底部大圆角（参考 Fuyu 收起态）。
+                settings::CapsuleStyle::Sticky => self.canvas.fill_sticky_capsule(
+                    0.0,
+                    0.0,
+                    w,
+                    h,
+                    m.capsule_shoulder_w,
+                    m.capsule_shoulder_h,
+                    m.capsule_radius,
+                    palette::panel(),
+                ),
+                // 普通胶囊：四角统一圆角，窗口本身距顶边 6 设计像素。
+                settings::CapsuleStyle::Capsule => self.canvas.fill_rounded_rect(
+                    0.0,
+                    0.0,
+                    w,
+                    h,
+                    m.capsule_radius,
+                    palette::panel(),
+                ),
+            }
         }
 
         let row = self.row_items(shared);
@@ -223,20 +273,38 @@ impl CapsuleWindow {
                 center_y - sep_h / 2.0,
                 m.scale.max(1.0),
                 sep_h,
-                COLOR_SEPARATOR,
+                palette::separator(),
             );
         }
-        for item in row {
-            if item.module.is_some() && self.hover_module == item.module {
+        for (index, item) in row.into_iter().enumerate() {
+            let hovered = (item.module.is_some() && self.hover_module == item.module)
+                || (item.action == RowAction::OpenCalendar && self.hover_index == Some(index));
+            if hovered {
                 let chip_h = 24.0 * m.scale;
-                self.canvas.fill_rounded_rect(
-                    item.x - 4.0 * m.scale,
-                    center_y - chip_h / 2.0,
-                    item.w + 8.0 * m.scale,
-                    chip_h,
-                    8.0 * m.scale,
-                    COLOR_SLOT_HOVER,
-                );
+                let chip_x = item.x - 4.0 * m.scale;
+                let chip_y = center_y - chip_h / 2.0;
+                let chip_w = item.w + 8.0 * m.scale;
+                if shared.ui_theme == settings::UiTheme::Glass {
+                    render::paint::glass_icon_tile(
+                        &self.canvas,
+                        chip_x,
+                        chip_y,
+                        chip_w,
+                        chip_h,
+                        8.0 * m.scale,
+                        m.scale,
+                        true,
+                    );
+                } else {
+                    self.canvas.fill_rounded_rect(
+                        chip_x,
+                        chip_y,
+                        chip_w,
+                        chip_h,
+                        8.0 * m.scale,
+                        palette::slot_hover(),
+                    );
+                }
             }
             let (text_x, text_w) = if let Some(icon) = item.icon {
                 let size = DESIGN_CHIP_ICON * m.scale;
@@ -330,6 +398,7 @@ impl CapsuleWindow {
         }
         self.expanded = true;
         self.hover_module = None;
+        self.hover_index = None;
         let (w, h) = self.expanded_size();
         self.target_width = w as f32;
         self.target_height = h as f32;

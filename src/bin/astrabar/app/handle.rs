@@ -126,22 +126,22 @@ impl AppState {
                         track_leave(hwnd);
                         capsule.tracking = true;
                     }
-                    let module = capsule
-                        .row_items(shared)
-                        .into_iter()
-                        .find(|item| {
-                            item.module.is_some()
-                                && (y as f32) <= capsule.metrics.capsule_height as f32
-                                && (x as f32) >= item.x
-                                && (x as f32) <= item.x + item.w
-                        })
-                        .and_then(|item| item.module);
-                    if capsule.hover_module != module {
+                    let row = capsule.row_items(shared);
+                    let hit = row.iter().enumerate().find(|(_, item)| {
+                        (y as f32) <= capsule.metrics.capsule_height as f32
+                            && (x as f32) >= item.x
+                            && (x as f32) <= item.x + item.w
+                    });
+                    let module = hit.and_then(|(_, item)| item.module);
+                    let hover_index = hit.map(|(i, _)| i);
+                    let interactive = hit.map(|(_, item)| item.interactive).unwrap_or(false);
+                    if capsule.hover_module != module || capsule.hover_index != hover_index {
                         capsule.hover_module = module;
+                        capsule.hover_index = hover_index;
                         capsule.draw(shared);
                     }
                     let cursor = unsafe {
-                        if module.is_some() {
+                        if interactive {
                             LoadCursorW(None, IDC_HAND).ok()
                         } else {
                             LoadCursorW(None, IDC_ARROW).ok()
@@ -163,7 +163,9 @@ impl AppState {
                 }
                 if capsule.hwnd == hwnd {
                     capsule.tracking = false;
-                    if capsule.hover_module.take().is_some() {
+                    let had_hover = capsule.hover_module.take().is_some()
+                        || capsule.hover_index.take().is_some();
+                    if had_hover {
                         capsule.draw(shared);
                     }
                     return Some(LRESULT(0));
@@ -306,7 +308,9 @@ impl AppState {
                 Some(LRESULT(if inside { HTCLIENT as isize } else { HTTRANSPARENT as isize }))
             }
             WM_SETCURSOR => {
-                if self.capsule.hwnd == hwnd && self.capsule.hover_module.is_some() {
+                if self.capsule.hwnd == hwnd
+                    && (self.capsule.hover_module.is_some() || self.capsule.hover_index.is_some())
+                {
                     unsafe { SetCursor(LoadCursorW(None, IDC_HAND).ok()) };
                     return Some(LRESULT(1));
                 }

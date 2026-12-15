@@ -1,3 +1,4 @@
+#![allow(non_snake_case)]
 #![allow(unused_imports)]
 //! @file       ui/src/banner.rs
 //! @role      通用通知横幅：右下角堆叠卡片，任何模块投递 Notice 即可展示
@@ -50,12 +51,12 @@ const SLIDE_OUT: Duration = Duration::from_millis(260);
 const DISMISS_OUT: Duration = Duration::from_millis(180);
 
 // 卡片配色（ARGB）：参考图的深色面板。
-const CARD_BG: u32 = 0xF22C2C34;
-const CARD_BORDER: u32 = 0x30FFFFFF;
-const TITLE_COLOR: u32 = 0xFFFFFFFF;
-const BODY_COLOR: u32 = 0xFFE2E2EA;
-const FOOTER_COLOR: u32 = 0xFF9C9CAA;
-const CLOSE_COLOR: u32 = 0xFFA8A8B6;
+fn CARD_BG() -> u32 { crate::palette::banner_bg() }
+fn CARD_BORDER() -> u32 { crate::palette::banner_border() }
+fn TITLE_COLOR() -> u32 { crate::palette::banner_title() }
+fn BODY_COLOR() -> u32 { crate::palette::banner_body() }
+fn FOOTER_COLOR() -> u32 { crate::palette::banner_footer() }
+fn CLOSE_COLOR() -> u32 { crate::palette::banner_close() }
 
 // ---- split modules ----
 mod draw;

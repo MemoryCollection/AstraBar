@@ -53,8 +53,7 @@ pub fn open_settings() {
     }
     // 不能加 CREATE_NO_WINDOW：窗口系统会把窗口创建在屏幕外（-25600），表现为窗口打不开。
     // 主程序与子进程都是 windows_subsystem=windows，本身无控制台，也不会闪黑框。
-    let mut cmd = std::process::Command::new(&exe);
-    if let Err(e) = cmd.spawn() {
+    if let Err(e) = astrabar::core::system::child_job::spawn(&exe, &[] as &[&str]) {
         eprintln!("启动设置窗口失败：{e}");
     }
 }

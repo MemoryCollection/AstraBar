@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 astrabar = { workspace = true }
+astrabar-ui-style = { workspace = true }
 # Dioxus 桌面渲染：中文/字体/输入框交给 WebView2，不再依赖 gpuikit+skia。
 dioxus = { version = "0.7.10", features = ["desktop"] }
 # 后台测试/定位放阻塞线程池；Signal 只在 UI 任务里写。

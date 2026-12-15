@@ -1,3 +1,4 @@
+#![allow(non_snake_case)]
 #![allow(unused_imports)]
 //! @file       ui/src/clipboard.rs
 //! @role      剪贴板历史：纯文本监听 / 落盘 / 胶囊展开面板（列表 / 置顶 / 翻译入口）
@@ -27,14 +28,14 @@ const MAX_CHARS: usize = 4000;
 const ROW_H: f32 = 46.0;
 const VISIBLE_ROWS: usize = 6;
 
-const TEXT: u32 = 0xFFF2F2F6;
-const DIM: u32 = 0xFFD2D2DA;
-const FAINT: u32 = 0xFF8A8A94;
-const ACCENT: u32 = 0xFF6FA8DC;
-const ROW_BG: u32 = 0x14FFFFFF;
-const SELECTED_BG: u32 = 0xFF24354B;
-const DIVIDER: u32 = 0x2EFFFFFF;
-const CARD_BG: u32 = 0xFF22222A;
+fn TEXT() -> u32 { crate::palette::text() }
+fn DIM() -> u32 { crate::palette::text_dim() }
+fn FAINT() -> u32 { crate::palette::clip_faint() }
+fn ACCENT() -> u32 { crate::palette::clip_accent() }
+fn ROW_BG() -> u32 { crate::palette::clip_row_bg() }
+fn SELECTED_BG() -> u32 { crate::palette::clip_selected_bg() }
+fn DIVIDER() -> u32 { crate::palette::clip_divider() }
+fn CARD_BG() -> u32 { crate::palette::panel_soft() }
 
 // ---- split modules ----
 mod draw;

@@ -1,3 +1,4 @@
+#![allow(non_snake_case)]
 #![allow(unused_imports)]
 //! @file       ui/src/weather.rs
 //! @role      天气模块：后台取和风实况/逐时/三天预报 + GDI+ 展开区绘制
@@ -51,17 +52,17 @@ const WARN_TEXT_ROWS: usize = 2;
 const WARN_EXPANDED_TEXT_ROWS: usize = 5;
 
 /// 字体/颜色按 96 DPI 设计值写，运行时乘 scale 得物理像素（见项目 DPI 约定）。
-const CARD_BG: u32 = 0x14FFFFFF;
-const CHART_BG: u32 = 0x10FFFFFF;
-const DIVIDER: u32 = 0x2EFFFFFF;
-const GRID: u32 = 0x18FFFFFF;
-const AREA: u32 = 0x26F5D08A;
-const BAR: u32 = 0x3D6FA8DC;
-const TEXT: u32 = 0xFFFFFFFF;
-const TEXT_DIM: u32 = 0xFFD2D2DA;
-const TEXT_FAINT: u32 = 0xFFA2A2AC;
-const ACCENT: u32 = 0xFFF5D08A;
-const ERROR_TEXT: u32 = 0xFFFF9E91;
+fn CARD_BG() -> u32 { crate::palette::wx_card_bg() }
+fn CHART_BG() -> u32 { crate::palette::wx_chart_bg() }
+fn DIVIDER() -> u32 { crate::palette::clip_divider() }
+fn GRID() -> u32 { crate::palette::wx_grid() }
+fn AREA() -> u32 { crate::palette::wx_area() }
+fn BAR() -> u32 { crate::palette::wx_bar() }
+fn TEXT() -> u32 { crate::palette::text() }
+fn TEXT_DIM() -> u32 { crate::palette::text_dim() }
+fn TEXT_FAINT() -> u32 { crate::palette::wx_text_faint() }
+fn ACCENT() -> u32 { crate::palette::wx_accent() }
+fn ERROR_TEXT() -> u32 { crate::palette::wx_error() }
 
 // ---- split modules ----
 mod chart;

@@ -1,6 +1,7 @@
 //! 复用型 UI 片段：卡片、按钮、开关、输入框、百分比控件。
 //! 接受普通闭包并在内部包成 Dioxus Callback，调用点写法更轻。
 
+use astrabar_ui_style::slider::Slider;
 use dioxus::prelude::*;
 
 pub fn section(title: &str, children: Element) -> Element {
@@ -96,13 +97,12 @@ pub fn pct_box<F: FnMut(FormEvent) + 'static>(
                 span { class: "hint", "{desc}" }
             }
             div { class: "pct-row",
-                input {
-                    r#type: "range", min: "70", max: "200", step: "1",
-                    value: "{value}",
-                    oninput: move |e| cb.call(e),
+                Slider {
+                    value: value, min: 70, max: 200,
+                    oninput: move |e: FormEvent| cb.call(e),
                 }
                 input {
-                    r#type: "number", min: "70", max: "200",
+                    r#type: "number", min: "70", max: "200", step: "5",
                     value: "{value}",
                     oninput: move |e| cb.call(e),
                 }

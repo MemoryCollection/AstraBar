@@ -573,3 +573,198 @@ pub fn open_wechat_dir(mut st: Signal<SettingsState>) {
         Err(e) => st.write().wechat_status = format!("打开目录失败：{e}"),
     }
 }
+
+// ---- 飞书日历 ----
+
+/// 保存飞书配置（独立保存，不走「应用」：凭据与令牌应立即生效）。
+pub fn feishu_save(mut st: Signal<SettingsState>) {
+    let cfg = st.read().feishu.clone();
+    match config::save_feishu(&cfg) {
+        Ok(()) => st.write().feishu_status = "飞书配置已保存".into(),
+        Err(e) => st.write().feishu_status = format!("保存失败：{e}"),
+    }
+}
+
+/// 测试飞书连接：用当前令牌拉一次日程/任务，返回条数。
+pub fn feishu_test(mut st: Signal<SettingsState>) {
+    let cfg = st.read().feishu.clone();
+    if !cfg.is_authorized() {
+        st.write().feishu_status = "请先完成授权".into();
+        return;
+    }
+    st.write().feishu_status = "正在连接飞书…".into();
+    spawn(async move {
+        let result = tokio::task::spawn_blocking(move || {
+            let events = astrabar::core::calendar::client::fetch_events(&cfg.user_access_token)?;
+            let tasks = astrabar::core::calendar::client::fetch_tasks(&cfg.user_access_token)?;
+            Ok::<_, String>((events.len(), tasks.len()))
+        })
+        .await;
+        let msg = match result {
+            Ok(Ok((e, t))) => format!("连接成功 · {e} 条日程 / {t} 条任务"),
+            Ok(Err(e)) => format!("连接失败：{e}"),
+            Err(e) => format!("连接失败：{e}"),
+        };
+        st.write().feishu_status = msg;
+    });
+}
+
+/// 发起 OAuth 授权：先保存 App ID/Secret，后台绑定本地回调端口、打开浏览器、收 code 换令牌。
+/// 全程不阻塞 UI 线程；任何 panic 都转成状态文案，不让设置窗口退出。
+pub fn feishu_authorize(mut st: Signal<SettingsState>) {
+    let mut cfg = st.read().feishu.clone();
+    if cfg.app_id.trim().is_empty() || cfg.app_secret.trim().is_empty() {
+        st.write().feishu_status = "请先填写 App ID 和 App Secret".into();
+        return;
+    }
+    // 回调地址固定，忽略配置里的历史输入。
+    cfg.redirect_uri = astrabar::core::calendar::model::FEISHU_REDIRECT_URI.to_string();
+    if let Err(e) = config::save_feishu(&cfg) {
+        st.write().feishu_status = format!("保存配置失败：{e}");
+        return;
+    }
+    let url = astrabar::core::calendar::client::authorize_url(&cfg, "astrabar-calendar");
+    st.write().feishu_authorizing = true;
+    st.write().feishu_status = "正在准备本地回调端口…".into();
+    oauth_log("authorize begin");
+
+    spawn(async move {
+        let result = tokio::task::spawn_blocking(move || run_oauth(&cfg, &url)).await;
+        let msg = match result {
+            Ok(Ok(text)) => text,
+            Ok(Err(e)) => format!("授权失败：{e}"),
+            Err(e) => format!("授权任务异常：{e}"),
+        };
+        oauth_log(&msg);
+        // 等待期间窗口可能已关闭：Signal 写入 panic 一律吞掉，避免崩掉进程。
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut s = st.write();
+            s.feishu_authorizing = false;
+            s.feishu = config::load_feishu();
+            s.feishu_status = msg;
+        }));
+    });
+}
+
+/// 授权全流程（后台阻塞线程内执行）：绑定端口 → 打开浏览器 → 收 code → 换令牌 → 落盘。
+fn run_oauth(cfg: &astrabar::core::calendar::model::FeishuConfig, url: &str) -> Result<String, String> {
+    use std::net::TcpListener;
+
+    // 先绑定监听再打开浏览器，避免用户授权瞬间回调到达却无人接收。
+    let redirect = cfg.redirect_uri();
+    let authority = redirect_authority(&redirect);
+    let listener = TcpListener::bind(authority)
+        .map_err(|e| format!("回调端口绑定失败（27393 可能被占用）：{e}"))?;
+    oauth_log("listener bound");
+    open_url(url)?;
+    oauth_log("browser opened");
+
+    let code = wait_code_on(listener)?;
+    oauth_log("code received");
+    let info = astrabar::core::calendar::client::exchange_code(cfg, &code)?;
+    if info.access_token.is_empty() {
+        return Err("授权返回空令牌".into());
+    }
+    let mut saved = config::load_feishu();
+    saved.user_access_token = info.access_token;
+    saved.refresh_token = info.refresh_token;
+    saved.token_expires_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+        + info.expires_in;
+    saved.enabled = true;
+    config::save_feishu(&saved)?;
+    oauth_log("token saved");
+    Ok("授权成功，令牌已保存".into())
+}
+
+/// 从回调地址取 host:port（固定地址即 127.0.0.1:27393）。
+fn redirect_authority(redirect_uri: &str) -> &str {
+    let rest = redirect_uri
+        .trim_start_matches("http://")
+        .trim_start_matches("https://");
+    rest.split('/').next().filter(|s| !s.is_empty()).unwrap_or("127.0.0.1:27393")
+}
+
+/// 授权过程诊断日志，落 data/feishu-oauth.log（只记步骤，不记令牌/密钥）。
+fn oauth_log(line: &str) {
+    use std::io::Write;
+    let cfg_path = config::config_path_for("feishu.json");
+    let dir = cfg_path.parent().unwrap_or_else(|| std::path::Path::new("."));
+    let _ = std::fs::create_dir_all(dir);
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("feishu-oauth.log"))
+    {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let _ = writeln!(f, "{secs} {line}");
+    }
+}
+
+/// 用系统默认浏览器打开 URL。
+fn open_url(url: &str) -> Result<(), String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let u: Vec<u16> = OsStr::new(url).encode_wide().chain(std::iter::once(0)).collect();
+    let op: Vec<u16> = OsStr::new("open").encode_wide().chain(std::iter::once(0)).collect();
+    unsafe {
+        let r = ShellExecuteW(None, PCWSTR(op.as_ptr()), PCWSTR(u.as_ptr()), None, None, SW_SHOWNORMAL);
+        if r.0 as isize <= 32 { Err("无法打开浏览器".into()) } else { Ok(()) }
+    }
+}
+
+/// 在已绑定的 listener 上等一次回调，解析 URL 的 code 参数。
+/// 回调页面给浏览器一个可读的提示，避免用户看到连接失败。
+fn wait_code_on(listener: std::net::TcpListener) -> Result<String, String> {
+    use std::io::{Read, Write};
+    use std::time::Duration;
+    let _ = listener.set_nonblocking(true);
+    // 最多等 180 秒；超时返回，避免设置页关闭后线程永久挂着。
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
+    let mut stream = loop {
+        match listener.accept() {
+            Ok((s, _)) => break s,
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                if std::time::Instant::now() >= deadline {
+                    return Err("等待授权回调超时（180 秒）".into());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            Err(e) => return Err(format!("等待回调失败：{e}")),
+        }
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let mut buf = [0u8; 4096];
+    let n = stream.read(&mut buf).unwrap_or(0);
+    let request = String::from_utf8_lossy(&buf[..n]);
+    // 第一行形如：GET /callback?code=xxx&state=yyy HTTP/1.1
+    let first = request.lines().next().unwrap_or("");
+    let query = first.split_whitespace().nth(1).unwrap_or("");
+    let code = query
+        .split('?')
+        .nth(1)
+        .unwrap_or("")
+        .split('&')
+        .find_map(|kv| kv.strip_prefix("code="))
+        .unwrap_or("")
+        .to_string();
+    let body = "<html><body style='font-family:sans-serif;padding:40px'><h2>星坞授权完成</h2><p>可以关闭此页面返回星坞。</p></body></html>";
+    let resp = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        body.len(),
+        body
+    );
+    let _ = stream.write_all(resp.as_bytes());
+    if code.is_empty() {
+        return Err("回调里没有 code 参数".into());
+    }
+    Ok(code)
+}

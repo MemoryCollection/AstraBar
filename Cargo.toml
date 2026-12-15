@@ -23,13 +23,14 @@ path = "src/bin/mail-watch/main.rs"
 [workspace]
 # 子应用（设置/邮箱/快速设置）统一放在 src/apps 下，与主程序源码同树。
 # 三者都用 Dioxus/WebView2，合并 workspace 共享依赖缓存。
-members = ["src/apps/mail-app", "src/apps/settings-ui", "src/apps/quick-panel"]
+members = ["src/apps/mail-app", "src/apps/settings-ui", "src/apps/quick-panel", "src/apps/calendar-app", "src/apps/ui-common"]
 resolver = "2"
 
 # 内部依赖模板：子 crate 写 `astrabar = { workspace = true }` 即可，
 # 路径以仓库根为基准，子目录再移动也不用改。
 [workspace.dependencies]
 astrabar = { path = "." }
+astrabar-ui-style = { path = "src/apps/ui-common" }
 
 [build-dependencies]
 embed-resource = "3.0"
@@ -56,6 +57,7 @@ windows = { version = "0.101.0", features = [
     "Win32_System_Memory",
     "Win32_System_ProcessStatus",
     "Win32_System_Threading",
+    "Win32_System_JobObjects",
     "Win32_System_SystemInformation",
     "Win32_Storage_FileSystem",
     "Win32_System_Registry",

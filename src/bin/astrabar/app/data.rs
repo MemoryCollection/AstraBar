@@ -32,6 +32,38 @@ impl AppState {
             }
         }
 
+        // 日历到期提醒：每 30 秒读一次缓存，到点的日程弹一次横幅（按 id+日期去重）。
+        if self.last_calendar_check.elapsed() >= std::time::Duration::from_secs(30) {
+            self.last_calendar_check = Instant::now();
+            let config = astrabar::core::calendar::store::load_config();
+            if config.enabled {
+                let mut cache = astrabar::core::calendar::store::load_cache();
+                let due = astrabar::core::calendar::due_notices(&cache, &config);
+                for notice in due {
+                    let banner_notice = banner::Notice::new(
+                        notice.id.clone(),
+                        banner::NoticeIcon::Info,
+                        0xFF4C8DFF,
+                        format!("日程提醒 · {}", notice.title),
+                    )
+                    .line(notice.body)
+                    .footer("点击查看日历")
+                    .action(banner::NoticeAction::Calendar);
+                    if self.banner.push(banner_notice) {
+                        let _ = unsafe {
+                            SetTimer(
+                                Some(self.banner_hwnd),
+                                banner::BANNER_TIMER_ID,
+                                ANIM_MS,
+                                None,
+                            )
+                        };
+                    }
+                    astrabar::core::calendar::mark_notified(&mut cache, notice.id);
+                }
+            }
+        }
+
         // 剪贴板序号变化才读内容；应用内复制有抑制标记，不会重复进历史。
         let clipboard_changed = {
             if let Ok(mut history) = self.shared.clipboard.lock() {
@@ -159,6 +191,11 @@ impl AppState {
                 if style != self.capsule.style {
                     self.capsule.set_style(style);
                 }
+                // 主题写进共享状态：胶囊与 Dock 的绘制都从这里读，切换后 2 秒内生效。
+                let theme = settings::load_ui_theme();
+                if theme != self.shared.ui_theme {
+                    self.shared.ui_theme = theme;
+                }
                 // 悬停策略写盘后 2 秒内生效，不必重启 Dock。
                 let mode = settings::load_hover_mode();
                 if mode != hover_mode() {
@@ -208,6 +245,14 @@ impl AppState {
                 }
                 changed = true;
             }
+        }
+
+        // 明暗每次 tick 都解析：system 模式下系统主题切换不会改 settings.json 的戳，
+        // 放在上面的 stamp 分支里就检测不到。只有实际明暗变了才切调色板并触发重绘。
+        let light = settings::load_color_mode().is_light();
+        if light != palette::is_light() {
+            palette::set_light(light);
+            changed = true;
         }
 
         // 托盘图标表每 tick 都查 generation（开销是一次锁读）：微信闪烁的亮/灭

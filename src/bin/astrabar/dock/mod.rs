@@ -2,6 +2,7 @@
 
 use super::*;
 
+mod paint;
 mod window;
 
 pub use window::*;

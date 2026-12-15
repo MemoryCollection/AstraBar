@@ -20,7 +20,7 @@ impl StartMenuWindow {
         self.canvas.clear();
         // 面板：极淡的上下渐变 + 一圈细描边，深色底在浅色桌面上不至于糊成一块。
         // 不透明是刻意的：分层窗只能实色混合，半透明会把桌面文字透上来。
-        paint::rounded_gradient(&self.canvas, 0.0, 0.0, w, h, RADIUS * s, PANEL_TOP, PANEL_BOTTOM);
+        paint::rounded_gradient(&self.canvas, 0.0, 0.0, w, h, RADIUS * s, PANEL_TOP(), PANEL_BOTTOM());
         paint::rounded_outline(
             &self.canvas,
             0.5,
@@ -28,7 +28,7 @@ impl StartMenuWindow {
             w - 1.0,
             h - 1.0,
             RADIUS * s - 0.5,
-            BORDER,
+            BORDER(),
             1.0,
         );
 
@@ -39,7 +39,7 @@ impl StartMenuWindow {
             self.draw_apps(&l, s);
         }
 
-        self.canvas.fill_rect(PAD * s, l.divider_y * s, (MENU_W - PAD * 2.0) * s, 1.0, HAIRLINE);
+        self.canvas.fill_rect(PAD * s, l.divider_y * s, (MENU_W - PAD * 2.0) * s, 1.0, HAIRLINE());
         self.draw_footer(&l, s);
 
         self.canvas.present(self.width, self.height);
@@ -54,7 +54,7 @@ impl StartMenuWindow {
             TITLE_H * s,
             self.fonts.clock,
             self.fonts.format,
-            TEXT,
+            TEXT(),
         );
         if l.cells.is_empty() {
             return;
@@ -69,7 +69,7 @@ impl StartMenuWindow {
             LABEL_H * s,
             self.fonts.tiny,
             self.fonts.format,
-            FAINT,
+            FAINT(),
         );
         let rule_x = PAD + lw / s + 12.0;
         let rule_w = (MENU_W - PAD - rule_x).max(0.0);
@@ -79,7 +79,7 @@ impl StartMenuWindow {
                 (l.label_y + LABEL_H / 2.0) * s,
                 rule_w * s,
                 1.0,
-                HAIRLINE,
+                HAIRLINE(),
             );
         }
     }
@@ -96,7 +96,7 @@ impl StartMenuWindow {
                     (box_.w - 8.0) * s,
                     (box_.h - 6.0) * s,
                     9.0 * s,
-                    CELL_HOVER,
+                    CELL_HOVER(),
                 );
             }
             let key = pin.path.to_lowercase();
@@ -117,7 +117,7 @@ impl StartMenuWindow {
                 18.0 * s,
                 self.fonts.small,
                 self.fonts.center_format,
-                if hovered { TEXT } else { DIM },
+                if hovered { TEXT() } else { DIM() },
             );
         }
     }
@@ -131,7 +131,7 @@ impl StartMenuWindow {
             b.w * s,
             b.h * s,
             12.0 * s,
-            if hovered { CARD_HOVER } else { CARD },
+            if hovered { CARD_HOVER() } else { CARD() },
         );
         self.canvas.draw_text(
             "所有应用",
@@ -141,7 +141,7 @@ impl StartMenuWindow {
             b.h * s,
             self.fonts.body,
             self.fonts.format,
-            TEXT,
+            TEXT(),
         );
         // 折叠箭头用折线画：字体里的 ⌄/⌃ 会因基线不同上下跳。
         // 收起 → 箭头朝下（暗示还能展开），展开 → 朝上。
@@ -153,7 +153,7 @@ impl StartMenuWindow {
             (cx * s, (cy + dy) * s),
             ((cx + dx) * s, (cy - dy) * s),
         ];
-        paint::polyline(&self.canvas, &points, if hovered { TEXT } else { FAINT }, 1.6 * s);
+        paint::polyline(&self.canvas, &points, if hovered { TEXT() } else { FAINT() }, 1.6 * s);
     }
 
     fn draw_apps(&mut self, l: &MenuLayout, s: f32) {
@@ -172,7 +172,7 @@ impl StartMenuWindow {
                 20.0 * s,
                 self.fonts.body,
                 self.fonts.center_format,
-                DIM,
+                DIM(),
             );
             self.canvas.draw_text(
                 hint,
@@ -182,7 +182,7 @@ impl StartMenuWindow {
                 18.0 * s,
                 self.fonts.tiny,
                 self.fonts.center_format,
-                FAINT,
+                FAINT(),
             );
             return;
         }
@@ -199,7 +199,7 @@ impl StartMenuWindow {
                     row.w * s,
                     (row.h - 2.0) * s,
                     8.0 * s,
-                    CARD_HOVER,
+                    CARD_HOVER(),
                 );
             }
             let key = app.path.to_lowercase();
@@ -220,7 +220,7 @@ impl StartMenuWindow {
                 row.h * s,
                 self.fonts.body,
                 self.fonts.format,
-                if hovered { TEXT } else { DIM },
+                if hovered { TEXT() } else { DIM() },
             );
         }
         self.draw_scrollbar(&list, rows, s);
@@ -240,7 +240,7 @@ impl StartMenuWindow {
             3.0 * s,
             list.h * s,
             1.5 * s,
-            0x14FFFFFF,
+            crate::palette::menu_hover_soft(),
         );
         let max_scroll = total.saturating_sub(rows) as f32;
         let ratio = if max_scroll > 0.0 { (self.scroll as f32 / max_scroll).min(1.0) } else { 0.0 };
@@ -251,7 +251,7 @@ impl StartMenuWindow {
             3.0 * s,
             thumb_h * s,
             1.5 * s,
-            0x66FFFFFF,
+            crate::palette::menu_hover_line(),
         );
     }
 
@@ -261,10 +261,10 @@ impl StartMenuWindow {
             // 「设置」是本菜单的主入口，用淡蓝底 + 蓝字把它和三个电源按钮分开。
             let primary = *action == PowerAction::Settings;
             let (bg, fg) = match (primary, hovered) {
-                (true, true) => (ACCENT_SOFT + 0x0A000000, ACCENT_TEXT),
-                (true, false) => (ACCENT_SOFT, ACCENT),
-                (false, true) => (CARD_HOVER, TEXT),
-                (false, false) => (CARD, DIM),
+                (true, true) => (ACCENT_SOFT() + 0x0A000000, ACCENT_TEXT()),
+                (true, false) => (ACCENT_SOFT(), ACCENT()),
+                (false, true) => (CARD_HOVER(), TEXT()),
+                (false, false) => (CARD(), DIM()),
             };
             self.canvas.fill_rounded_rect(
                 box_.x * s,

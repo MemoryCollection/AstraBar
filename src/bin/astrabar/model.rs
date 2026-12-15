@@ -266,6 +266,8 @@ pub struct Shared {
     pub modules: Vec<CapsuleModule>,
     /// 展开区字号倍率，设置页改 settings.json 后 2 秒内热加载。
     pub capsule_font_scale: f32,
+    /// 顶部胶囊与 Dock 共用的外观主题，设置页写盘后 2 秒内热加载。
+    pub ui_theme: settings::UiTheme,
 }
 
 /// Dock 上的一格是程序还是托盘图标。

@@ -15,6 +15,8 @@ mod style;
 use dioxus::desktop::tao::platform::windows::WindowBuilderExtWindows;
 use dioxus::prelude::*;
 
+use astrabar_ui_style::titlebar::TitleBar;
+
 use state::{SettingsState, PAGES};
 use style::STYLE;
 
@@ -75,8 +77,9 @@ fn main() {
                         .with_title(WINDOW_TITLE)
                         .with_window_classname(SETTINGS_WINDOW_CLASS)
                         .with_inner_size(dioxus::desktop::LogicalSize::new(WINDOW_WIDTH, WINDOW_HEIGHT))
-                        // 固定尺寸：去掉 WS_THICKFRAME（没有可拖拽的缩放边框），
-                        // 但保留 WS_MAXIMIZEBOX，最大化按钮照常可用（实测 IsZoomed 会变 true）。
+                        // 自绘标题栏：隐藏原生 caption；固定尺寸去掉 WS_THICKFRAME，
+                        // 保留 WS_MAXIMIZEBOX，双击标题栏仍可最大化/还原。
+                        .with_decorations(false)
                         .with_resizable(false)
                         .with_maximizable(true)
                         .with_theme(Some(dioxus::desktop::tao::window::Theme::Dark)),
@@ -96,43 +99,49 @@ fn app() -> Element {
     let zoom = s.ui_scale;
     drop(s);
 
+    let light = astrabar::core::color_mode::load_is_light();
+    let css = astrabar_ui_style::with_local_mode(STYLE, light);
     let content = match page {
         0 => pages::general::view(),
         1 => pages::capsule::view(),
         2 => pages::dock::view(),
         3 => pages::weather::view(),
         4 => pages::mail::view(),
-        5 => pages::clipboard::view(),
-        6 => pages::start::view(),
-        7 => pages::wechat::view(),
+        5 => pages::calendar::view(),
+        6 => pages::clipboard::view(),
+        7 => pages::start::view(),
+        8 => pages::wechat::view(),
         _ => pages::general::view(),
     };
 
     rsx! {
-        style { {STYLE} }
-        div { class: "app", style: "zoom: {zoom};",
-            aside { class: "sidebar",
-                div { class: "brand", "星坞" }
-                for (label, idx) in PAGES.iter().enumerate().map(|(i, l)| (*l, i)) {
-                    button {
-                        key: "nav-{idx}",
-                        class: if idx == page { "nav active" } else { "nav" },
-                        onclick: move |_| st.write().page = idx,
-                        "{label}"
+        style { {css} }
+        div { class: "shell", style: "zoom: {zoom};",
+            TitleBar { title: WINDOW_TITLE.to_string() }
+            div { class: "app",
+                aside { class: "sidebar",
+                    div { class: "brand", "星坞" }
+                    for (label, idx) in PAGES.iter().enumerate().map(|(i, l)| (*l, i)) {
+                        button {
+                            key: "nav-{idx}",
+                            class: if idx == page { "nav active" } else { "nav" },
+                            onclick: move |_| st.write().page = idx,
+                            "{label}"
+                        }
+                    }
+                    div { class: "sidebar-foot",
+                        div { "右键胶囊打开设置" }
+                        div { "Ctrl+Alt+O 退出" }
                     }
                 }
-                div { class: "sidebar-foot",
-                    div { "右键胶囊打开设置" }
-                    div { "Ctrl+Alt+O 退出" }
-                }
-            }
-            div { class: "main",
-                div { class: "scroll", {content} }
-                footer { class: "footer",
-                    span { class: "notice", "{notice}" }
-                    button { class: "btn", onclick: move |_| actions::revert(st), "还原" }
-                    button { class: "btn active", onclick: move |_| actions::apply(st), "应用" }
-                    button { class: "btn", onclick: move |_| dioxus::desktop::window().close(), "关闭" }
+                div { class: "main",
+                    div { class: "scroll", {content} }
+                    footer { class: "footer",
+                        span { class: "notice", "{notice}" }
+                        button { class: "btn", onclick: move |_| actions::revert(st), "还原" }
+                        button { class: "btn active", onclick: move |_| actions::apply(st), "应用" }
+                        button { class: "btn", onclick: move |_| dioxus::desktop::window().close(), "关闭" }
+                    }
                 }
             }
         }

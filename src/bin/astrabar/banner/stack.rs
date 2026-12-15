@@ -291,11 +291,11 @@ impl BannerStack {
                 card_w,
                 card_h,
                 radius,
-                with_alpha(CARD_BG, alpha),
+                with_alpha(CARD_BG(), alpha),
             );
             // 一圈很淡的描边，靠 fill_rect 画四条细边（GDI+ 无现成 stroke round rect）。
-            canvas.fill_rect(x + radius, top, card_w - radius * 2.0, 1.0, with_alpha(CARD_BORDER, alpha));
-            canvas.fill_rect(x + radius, top + card_h - 1.0, card_w - radius * 2.0, 1.0, with_alpha(CARD_BORDER, alpha));
+            canvas.fill_rect(x + radius, top, card_w - radius * 2.0, 1.0, with_alpha(CARD_BORDER(), alpha));
+            canvas.fill_rect(x + radius, top + card_h - 1.0, card_w - radius * 2.0, 1.0, with_alpha(CARD_BORDER(), alpha));
 
             let close = DESIGN_CLOSE * s;
             let ix = x + pad;
@@ -313,7 +313,7 @@ impl BannerStack {
                 27.0 * s,
                 fonts.notice_title,
                 fonts.format,
-                with_alpha(TITLE_COLOR, alpha),
+                with_alpha(TITLE_COLOR(), alpha),
             );
             // 正文按卡片宽度折行，最多 MAX_BODY_ROWS 行，字号比标题小一档。
             for (row, line) in item.body_rows.iter().enumerate() {
@@ -325,7 +325,7 @@ impl BannerStack {
                     (DESIGN_BODY_LINE + 1.0) * s,
                     fonts.notice_body,
                     fonts.format,
-                    with_alpha(BODY_COLOR, alpha),
+                    with_alpha(BODY_COLOR(), alpha),
                 );
             }
             if !item.notice.footer.is_empty() {
@@ -337,7 +337,7 @@ impl BannerStack {
                     19.0 * s,
                     fonts.notice_footer,
                     fonts.format,
-                    with_alpha(FOOTER_COLOR, alpha),
+                    with_alpha(FOOTER_COLOR(), alpha),
                 );
             }
 
@@ -345,8 +345,8 @@ impl BannerStack {
             let cx = x + card_w - pad - close / 2.0;
             let cy = top + pad + close / 2.0;
             let r = close / 2.0 - 4.0 * s;
-            canvas.draw_line(cx - r, cy - r, cx + r, cy + r, with_alpha(CLOSE_COLOR, alpha), 1.5 * s);
-            canvas.draw_line(cx - r, cy + r, cx + r, cy - r, with_alpha(CLOSE_COLOR, alpha), 1.5 * s);
+            canvas.draw_line(cx - r, cy - r, cx + r, cy + r, with_alpha(CLOSE_COLOR(), alpha), 1.5 * s);
+            canvas.draw_line(cx - r, cy + r, cx + r, cy - r, with_alpha(CLOSE_COLOR(), alpha), 1.5 * s);
         }
         let (w, h) = (self.canvas_w, self.canvas_h);
         canvas.present(w, h);

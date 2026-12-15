@@ -101,14 +101,6 @@ pub fn warm_apps_async() {
         .ok();
 }
 
-/// 诊断/重建用：丢弃当前缓存并在后台重新枚举。
-pub fn invalidate_apps_async() {
-    if let Ok(mut guard) = apps_slot().write() {
-        *guard = AppsCache::Pending;
-    }
-    warm_apps_async();
-}
-
 /// 枚举开始菜单两个 Programs 目录下的 .lnk（不做 UWP AppsFolder，避免 COM 枚举拖慢展开）。
 pub fn enumerate_apps() -> Vec<StartApp> {
     let mut roots = Vec::new();
