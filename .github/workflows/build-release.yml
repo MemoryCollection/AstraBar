@@ -22,29 +22,37 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
-      - name: Cache cargo build
-        uses: Swatinem/rust-cache@v2
-
+      # 不用 Swatinem/rust-cache：第三方缓存 action 曾在 CI 上无限卡住（run 长时间
+      # 停在 Cache 步骤不进编译）。本 workspace 全量 release 编译仅约 2~3 分钟，
+      # 去掉缓存换取流程稳定；给构建步骤加超时兜底，避免任何步骤无限挂起。
       - name: Build release (workspace)
         shell: pwsh
+        timeout-minutes: 30
         run: cargo build --release --workspace
 
       - name: Verify manifest linked (no requireAdministrator)
         shell: pwsh
         run: |
-          # 确认 manifest 已嵌入（用 DPI 声明作为锚点），且不带 requireAdministrator。
-          # 后者是加载器层声明，会让自启/guard 的 CreateProcess 返回 740 导致闪退；
-          # 提权改由程序入口 ShellExecute("runas") 自我提权完成。
+          # 读取 exe 内嵌的 RT_MANIFEST 资源（UTF-8 文本），检查两点：
+          #  1) 含 PerMonitorV2 —— 证明 DPI manifest 已通过 RT_MANIFEST 正确嵌入；
+          #  2) 不含 requestedExecutionLevel level="requireAdministrator" —— 该加载器层
+          #     声明会让自启/guard 的 CreateProcess 返回 740 闪退；提权改由入口 runas 完成。
+          # 注意：不能对整 exe 做字符串 Contains("requireAdministrator")，manifest 注释
+          # 里提到该词会误报。必须只看 XML 元素本身。
           $exe = "target/release/astrabar.exe"
           if (-not (Test-Path $exe)) { throw "missing $exe" }
-          $content = [System.IO.File]::ReadAllText($exe, [System.Text.Encoding]::ASCII)
-          if (-not $content.Contains("PerMonitorV2")) {
-            throw "DPI manifest not found in $exe --- RT_MANIFEST was NOT embedded"
+          $bytes = [System.IO.File]::ReadAllBytes($exe)
+          $text = [System.Text.Encoding]::UTF8.GetString($bytes)
+          $m = [regex]::Match($text, '<assembly[\s\S]*?</assembly>')
+          if (-not $m.Success) { throw "no embedded assembly manifest found in $exe" }
+          $manifest = $m.Value
+          if (-not $manifest.Contains("PerMonitorV2")) {
+            throw "DPI manifest not found in RT_MANIFEST of $exe"
           }
-          if ($content.Contains("requireAdministrator")) {
-            throw "requireAdministrator MUST NOT be embedded: it makes CreateProcess launch fail with ERROR_ELEVATION_REQUIRED(740)"
+          if ([regex]::IsMatch($manifest, '<requestedExecutionLevel[^>]*level=["'']requireAdministrator')) {
+            throw "requireAdministrator execution level MUST NOT be declared (CreateProcess 740 crash)"
           }
-          Write-Host "OK: manifest embedded without requireAdministrator (self-elevation via runas)"
+          Write-Host "OK: DPI manifest embedded, no requireAdministrator execution level"
 
       - name: Stage artifacts
         shell: pwsh
