@@ -298,16 +298,40 @@ pub fn spawn_ipc_parent_guard(
     });
 }
 
-/// 调试文本钩子：设置 `ASTRABAR_DEBUG=1` 时追加到 `target/core-debug.txt`。
+/// 调试日志绝对路径：基于当前 exe 所在目录。
+///
+/// self-elevation 后 ShellExecuteW("runas") 拉起的新进程工作目录会变成 System32，
+/// 相对路径 `target/core-debug.txt` 写不到项目目录，调试日志全部丢失。改用 exe
+/// 同目录（部署时为星坞目录、开发时为 target/release）确保稳定落盘。
+pub fn debug_log_path(name: &str) -> std::path::PathBuf {
+    let base = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        .unwrap_or_else(|| std::path::PathBuf::from("target"));
+    base.join(name)
+}
+
+/// 调试开关：环境变量 `ASTRABAR_DEBUG` 或 exe 同目录 `debug.on` 标记文件。
+///
+/// 标记文件是为了绕开 self-elevation：用户双击 exe 时无法注入环境变量，提权后
+/// 工作目录又会变成 System32。放一个 debug.on 在 exe 目录即可稳定开启日志。
+pub fn debug_enabled() -> bool {
+    if std::env::var_os("ASTRABAR_DEBUG").is_some() {
+        return true;
+    }
+    debug_log_path("debug.on").exists()
+}
+
+/// 调试文本钩子：调试开启时追加到 exe 同目录 core-debug.txt。
 pub fn debug(line: &str) {
-    if std::env::var_os("ASTRABAR_DEBUG").is_none() {
+    if !debug_enabled() {
         return;
     }
     use std::io::Write;
     if let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open("target/core-debug.txt")
+        .open(debug_log_path("core-debug.txt"))
     {
         let _ = writeln!(file, "[{}] {}", now_stamp(), line);
     }

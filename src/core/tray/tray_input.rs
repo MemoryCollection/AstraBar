@@ -21,9 +21,9 @@ use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, SendNoti
 use super::tray_icon::IconTable;
 use super::tray_registry;
 use super::tray_msg::{
-    encode_click_v0, encode_click_v4, valid_callback_msg, TrayIdentity, NIN_SELECT,
-    WM_CONTEXTMENU, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE,
-    WM_RBUTTONDOWN, WM_RBUTTONUP,
+    encode_click_v0, encode_click_v4, normalize_version, valid_callback_msg, TrayIdentity,
+    NIN_SELECT, WM_CONTEXTMENU, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE,
+    WM_MOUSEMOVE, WM_RBUTTONDOWN, WM_RBUTTONUP,
 };
 
 /// 托盘悬停投递策略，设置页可切换（默认保留 AstraBar 原版）。
@@ -85,17 +85,34 @@ pub enum Button {
     LeftDouble,
 }
 
-/// 按按钮与协议版本算事件码。
+/// 按按钮与协议版本算事件码（单个事件，供测试与调用方查询）。
 ///
-/// v3/v4 起 NIN_SELECT / WM_CONTEXTMENU 替代 down/up，多连发会变成点两次。
+/// 只有 v3 用 NIN_SELECT / WM_CONTEXTMENU 这类「激活通知」。v4 的物理鼠标点击
+/// 仍是 WM_LBUTTONDOWN/UP、WM_RBUTTONDOWN/UP（只是坐标改放 wParam）——见
+/// NOTIFYICONDATAW 文档。只认鼠标消息的 v4 应用（如小米互联服务的 WinUI 托盘）
+/// 收到 NIN_SELECT 会直接忽略，表现为左右键全无反应。
 pub fn click_event(button: Button, version: u32) -> u32 {
-    match button {
-        Button::Left if version >= 3 => NIN_SELECT,
-        Button::Right if version >= 3 => WM_CONTEXTMENU,
-        Button::Left => WM_LBUTTONDOWN,
-        Button::Right => WM_RBUTTONDOWN,
-        // 双击在 Explorer 协议里就是鼠标双击消息码，与版本无关；编码方式随版本走。
-        Button::LeftDouble => WM_LBUTTONDBLCLK,
+    match (button, version) {
+        (Button::Left, 3) => NIN_SELECT,
+        (Button::Right, 3) => WM_CONTEXTMENU,
+        (Button::Left, _) => WM_LBUTTONDOWN,
+        (Button::Right, _) => WM_RBUTTONDOWN,
+        (Button::LeftDouble, _) => WM_LBUTTONDBLCLK,
+    }
+}
+
+/// 一次点击要投的完整事件序列。v0/v2 与 v4 必须发 DOWN+UP 一对：
+/// 前者是旧协议惯例，后者是 Explorer 对物理鼠标点击的真实行为；只发 DOWN
+/// 会让「在 UP 上才动作」的应用（很多托盘菜单）毫无反应。
+/// v3 的 NIN_SELECT / WM_CONTEXTMENU 本身即完整事件，不补 UP。
+pub fn click_events(button: Button, version: u32) -> &'static [u32] {
+    match (button, version) {
+        (Button::Left, 3) => &[NIN_SELECT],
+        (Button::Right, 3) => &[WM_CONTEXTMENU],
+        (Button::Left, _) => &[WM_LBUTTONDOWN, WM_LBUTTONUP],
+        (Button::Right, _) => &[WM_RBUTTONDOWN, WM_RBUTTONUP],
+        (Button::LeftDouble, 3) => &[WM_LBUTTONDBLCLK],
+        (Button::LeftDouble, _) => &[WM_LBUTTONDBLCLK, WM_LBUTTONUP],
     }
 }
 
@@ -137,11 +154,11 @@ pub fn send_click(
     let target = if use_authority { authority.as_ref().unwrap().hwnd } else { hwnd };
     let target_uid = if use_authority { authority.as_ref().unwrap().uid } else { entry.identity.uid };
     let msg = if use_authority { authority.as_ref().unwrap().msg } else { entry.callback_msg };
-    let version = if use_authority && authority.as_ref().unwrap().ver != 0 {
+    let version = normalize_version(if use_authority && authority.as_ref().unwrap().ver != 0 {
         authority.as_ref().unwrap().ver
     } else {
         entry.version
-    };
+    });
     if !valid_callback_msg(msg) {
         crate::core::support::debug(&format!(
             "tray click ABORT: invalid msg=0x{:x} hwnd={} uid={} authority_found={}",
@@ -149,7 +166,6 @@ pub fn send_click(
         ));
         return false;
     }
-    let event = click_event(button, version);
 
     // 点击前允许前台，否则应用弹窗被焦点锁挡住，表现为「点了没反应」
     let mut pid = 0u32;
@@ -158,34 +174,29 @@ pub fn send_click(
         if pid != 0 { let _ = AllowSetForegroundWindow(pid); }
     }
 
-    let (wp, lp) = if version >= 4 {
-        encode_click_v4(target_uid, event, x, y)
-    } else {
-        encode_click_v0(target_uid, event)
-    };
-
-    let sent = unsafe { SendNotifyMessageW(HWND(target as *mut core::ffi::c_void), msg, WPARAM(wp), LPARAM(lp)) };
-    let send_err = if sent.is_ok() { 0 } else { std::io::Error::last_os_error().raw_os_error().unwrap_or(0) };
-    dump_click(button, uid, msg, version, event, sent.is_ok());
-    crate::core::support::debug(&format!(
-        "tray click button={:?} uid={} target={} msg=0x{:x} ver={} event=0x{:x} authority={} sent={} err={} | entry(hwnd={} uid={} msg=0x{:x} ver={} exe={:?}) auth_detail={:?} target_alive={}",
-        button, target_uid, target, msg, version, event, use_authority, sent.is_ok(), send_err,
-        entry.identity.hwnd, entry.identity.uid, entry.callback_msg, entry.version, entry.exe,
-        authority.as_ref().map(|a| (a.hwnd, a.uid, a.msg, a.ver, a.exe.as_str())),
-        unsafe { super::tray::is_window_alive(target) }
-    ));
-    // v0/v2 左键/右键需补一对 UP，否则应用认为按键未释放。
-    // 双击事件本身即完整事件，且单击那一步已补过 UP，这里不再补。
-    if sent.is_ok() && version < 3 && button != Button::LeftDouble {
-        let up = match button {
-            Button::Left => WM_LBUTTONUP,
-            Button::Right => WM_RBUTTONUP,
-            Button::LeftDouble => unreachable!(),
+    // 按协议投完整事件序列：v0/v2 与 v4 一律 DOWN+UP（双击再补一次 UP），
+    // v3 只投 NIN_SELECT / WM_CONTEXTMENU 单事件。
+    let events = click_events(button, version);
+    let mut all_sent = true;
+    for &event in events {
+        let (wp, lp) = if version >= 4 {
+            encode_click_v4(target_uid, event, x, y)
+        } else {
+            encode_click_v0(target_uid, event)
         };
-        let (wp, lp) = encode_click_v0(target_uid, up);
-        let _ = unsafe { SendNotifyMessageW(HWND(target as *mut core::ffi::c_void), msg, WPARAM(wp), LPARAM(lp)) };
+        let sent = unsafe { SendNotifyMessageW(HWND(target as *mut core::ffi::c_void), msg, WPARAM(wp), LPARAM(lp)) };
+        if !sent.is_ok() { all_sent = false; }
+        let send_err = if sent.is_ok() { 0 } else { std::io::Error::last_os_error().raw_os_error().unwrap_or(0) };
+        dump_click(button, uid, msg, version, event, sent.is_ok());
+        crate::core::support::debug(&format!(
+            "tray click button={:?} uid={} target={} msg=0x{:x} ver={} event=0x{:x} authority={} sent={} err={} | entry(hwnd={} uid={} msg=0x{:x} ver={} exe={:?}) auth_detail={:?} target_alive={}",
+            button, target_uid, target, msg, version, event, use_authority, sent.is_ok(), send_err,
+            entry.identity.hwnd, entry.identity.uid, entry.callback_msg, entry.version, entry.exe,
+            authority.as_ref().map(|a| (a.hwnd, a.uid, a.msg, a.ver, a.exe.as_str())),
+            unsafe { super::tray::is_window_alive(target) }
+        ));
     }
-    sent.is_ok()
+    all_sent
 }
 
 /// 投递悬停进入/离开。
@@ -219,11 +230,11 @@ pub fn send_hover(table: &Arc<IconTable>, hwnd: usize, uid: u32, enter: bool, x:
     let target_uid = if use_authority { authority.as_ref().unwrap().uid } else { entry.identity.uid };
     let msg = if use_authority { authority.as_ref().unwrap().msg } else { entry.callback_msg };
     // 与 send_click 同源：真 TRAYDATA 的版本优先，读不到才用图标表。
-    let version = if use_authority && authority.as_ref().unwrap().ver != 0 {
+    let version = normalize_version(if use_authority && authority.as_ref().unwrap().ver != 0 {
         authority.as_ref().unwrap().ver
     } else {
         entry.version
-    };
+    });
     if !valid_callback_msg(msg) { return false; }
     let event = if enter { WM_MOUSEMOVE } else { WM_MOUSELEAVE };
 
@@ -247,7 +258,7 @@ pub fn send_hover(table: &Arc<IconTable>, hwnd: usize, uid: u32, enter: bool, x:
 
 /// 命中日志开启时逐条导出托盘点击，供真机探针核对左右键事件码。
 fn dump_click(button: Button, uid: u32, msg: u32, version: u32, event: u32, sent: bool) {
-    if std::env::var_os("ASTRABAR_DEBUG").is_none() {
+    if !crate::core::support::debug_enabled() {
         return;
     }
     use std::io::Write;
@@ -257,8 +268,9 @@ fn dump_click(button: Button, uid: u32, msg: u32, version: u32, event: u32, sent
         Button::LeftDouble => "leftdbl",
     };
     let line = format!("{name}\tuid={uid}\tmsg=0x{msg:x}\tver={version}\tevent=0x{event:x}\tsent={sent}\n");
+    let path = crate::core::support::debug_log_path("d42-clicks.txt");
     if let Ok(mut f) = std::fs::OpenOptions::new()
-        .create(true).append(true).open("target/d42-clicks.txt")
+        .create(true).append(true).open(path)
     {
         let _ = f.write_all(line.as_bytes());
     }
@@ -270,13 +282,33 @@ mod tests {
 
     #[test]
     fn v3_replaces_down_up_with_select() {
-        assert_eq!(click_event(Button::Left, 4), NIN_SELECT);
+        // 只有 v3 用激活通知。
+        assert_eq!(click_event(Button::Left, 3), NIN_SELECT);
         assert_eq!(click_event(Button::Right, 3), WM_CONTEXTMENU);
         assert_eq!(click_event(Button::Left, 0), WM_LBUTTONDOWN);
         assert_eq!(click_event(Button::Right, 2), WM_RBUTTONDOWN);
+        // v4 的物理点击必须是鼠标消息，不是 NIN_SELECT（小米/WinUI 托盘只认这个）。
+        assert_eq!(click_event(Button::Left, 4), WM_LBUTTONDOWN);
+        assert_eq!(click_event(Button::Right, 4), WM_RBUTTONDOWN);
         // 双击事件码与托盘版本无关，恒为 WM_LBUTTONDBLCLK。
         assert_eq!(click_event(Button::LeftDouble, 4), WM_LBUTTONDBLCLK);
         assert_eq!(click_event(Button::LeftDouble, 0), WM_LBUTTONDBLCLK);
+    }
+
+    #[test]
+    fn click_event_sequences_by_version() {
+        // v0/v2：DOWN+UP 一对。
+        assert_eq!(click_events(Button::Left, 0), &[WM_LBUTTONDOWN, WM_LBUTTONUP]);
+        assert_eq!(click_events(Button::Right, 2), &[WM_RBUTTONDOWN, WM_RBUTTONUP]);
+        // v3：激活通知单事件，不补 UP。
+        assert_eq!(click_events(Button::Left, 3), &[NIN_SELECT]);
+        assert_eq!(click_events(Button::Right, 3), &[WM_CONTEXTMENU]);
+        // v4：与 v0 一样是 DOWN+UP，只是编码走 v4（坐标进 wParam）。
+        assert_eq!(click_events(Button::Left, 4), &[WM_LBUTTONDOWN, WM_LBUTTONUP]);
+        assert_eq!(click_events(Button::Right, 4), &[WM_RBUTTONDOWN, WM_RBUTTONUP]);
+        // 双击：DBLCLK（+UP，v3 除外）。
+        assert_eq!(click_events(Button::LeftDouble, 3), &[WM_LBUTTONDBLCLK]);
+        assert_eq!(click_events(Button::LeftDouble, 4), &[WM_LBUTTONDBLCLK, WM_LBUTTONUP]);
     }
 
     /// 原版悬停必须走 v3 编码：wParam=uID、lParam=WM_MOUSEMOVE。

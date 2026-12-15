@@ -25,7 +25,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::WindowsAndMessaging::{GetIconInfo, DrawIconEx, DI_NORMAL, HICON, ICONINFO};
 
 use super::tray_msg::{TrayIdentity, TrayNotify};
-use super::tray_msg::{NIF_ICON, NIM_DELETE, NIM_MODIFY};
+use super::tray_msg::{NIF_ICON, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION};
 
 /// 解码后的 RGBA 像素（premultiplied 无关，直出 BGRA→RGBA）。
 #[derive(Clone, Debug, Default)]
@@ -255,7 +255,9 @@ impl IconTable {
             if let Some(off) = blink { e.blink_off = off; }
             if !n.tip.is_empty() { e.tip = n.tip.clone(); }
             if n.callback_msg != 0 { e.callback_msg = n.callback_msg; }
-            e.version = n.version;
+            // uVersion 只在 NIM_SETVERSION 帧里有效；普通 NIM_MODIFY 帧该字段通常是 0，
+            // 直接覆盖会把已注册的 v4 打回 v0，导致点击按旧协议编码而失效。
+            if n.message == NIM_SETVERSION || n.version != 0 { e.version = n.version; }
             e.generation = gen;
         } else {
             let pid = super::appicon::pid_from_hwnd(n.hwnd);

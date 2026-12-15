@@ -141,7 +141,16 @@ fn parse_shelltraydata(payload: &[u8]) -> Copydata {
     let flags = u32_at(nid, flags_off).unwrap_or(0);
     let callback_msg = u32_at(nid, cbmsg_off).unwrap_or(0);
     let icon = handle_at(nid, icon_off, !x86).unwrap_or(0);
-    let version = u32_at(nid, ver_off).unwrap_or(0);
+    // NOTIFYICONDATA.uVersion 与 uTimeout 是 union：只有 NIM_SETVERSION 帧里这个
+    // 字段才是协议版本。NIM_ADD / NIM_MODIFY 帧里它是 balloon 超时毫秒数，或未
+    // 初始化的栈垃圾（V0 应用从不 SETVERSION）。小米互联服务 ADD 帧读到
+    // 0x6c7ce7a3，被当成 v4 用坐标编码投递，与它的 V0 协议完全错位 → 点击全失效。
+    // 因此只在 SETVERSION 帧采信该字段，其余帧一律归一化为 0（V0 默认）。
+    let version = if message == NIM_SETVERSION {
+        u32_at(nid, ver_off).unwrap_or(0)
+    } else {
+        0
+    };
     let tip = wchars_at(nid, tip_off, 128);
     let guid = nid.get(guid_off..guid_off + 16)
         .and_then(|s| <[u8; 16]>::try_from(s).ok())
@@ -209,6 +218,13 @@ pub fn valid_callback_msg(msg: u32) -> bool {
     msg != 0 && msg != u32::MAX
 }
 
+/// 协议版本归一化。合法托盘版本只有 0~4；uVersion/uTimeout 联合里读到的
+/// 栈垃圾（如小米的 0x6c7ce7a3）一律按 V0 处理，避免误用 v4 坐标编码。
+/// 投递前过一遍，兜住 authority（真 TRAYDATA）路径可能读到的异常值。
+pub fn normalize_version(ver: u32) -> u32 {
+    if ver <= 4 { ver } else { 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,15 +243,31 @@ mod tests {
 
     #[test]
     fn parses_x64_nid() {
-        let b = nid_x64(NIM_ADD, 0x1234_5678, 7, 0x8001, 4);
+        let b = nid_x64(NIM_SETVERSION, 0x1234_5678, 7, 0x8001, 4);
         match unsafe { parse_copydata(1, &b) } {
             Copydata::Notify(n) => {
-                assert_eq!(n.message, NIM_ADD);
+                assert_eq!(n.message, NIM_SETVERSION);
                 assert_eq!(n.hwnd, 0x1234_5678);
                 assert_eq!(n.uid, 7);
                 assert_eq!(n.callback_msg, 0x8001);
                 assert_eq!(n.version, 4);
                 assert_eq!(n.cb_size, 976);
+            }
+            other => panic!("解析错误: {:?}", other),
+        }
+    }
+
+    #[test]
+    fn add_frame_ignores_garbage_version() {
+        // V0 应用（如小米互联服务）ADD 帧的 uVersion/uTimeout union 是栈垃圾，
+        // 必须归一化为 0，否则会被当成 v4 用坐标编码投递导致点击全失效。
+        let b = nid_x64(NIM_ADD, 0x1234_5678, 318, 0x6b7, 0x6c7ce7a3);
+        match unsafe { parse_copydata(1, &b) } {
+            Copydata::Notify(n) => {
+                assert_eq!(n.message, NIM_ADD);
+                assert_eq!(n.uid, 318);
+                assert_eq!(n.callback_msg, 0x6b7);
+                assert_eq!(n.version, 0, "ADD 帧的垃圾 uVersion 必须忽略");
             }
             other => panic!("解析错误: {:?}", other),
         }
@@ -258,7 +290,7 @@ mod tests {
                 assert_eq!(x.hwnd, 0xABCD);
                 assert_eq!(x.uid, 9);
                 assert_eq!(x.callback_msg, 0x9000);
-                assert_eq!(x.version, 3);
+                assert_eq!(x.version, 0, "MODIFY 帧不采信 uVersion");
             }
             other => panic!("解析错误: {:?}", other),
         }
@@ -286,6 +318,15 @@ mod tests {
         let (wp, lp) = encode_click_v0(5, WM_CONTEXTMENU);
         assert_eq!(wp, 5);
         assert_eq!(lp, WM_CONTEXTMENU as isize);
+    }
+
+    #[test]
+    fn normalizes_garbage_versions_to_v0() {
+        assert_eq!(normalize_version(0), 0);
+        assert_eq!(normalize_version(3), 3);
+        assert_eq!(normalize_version(4), 4);
+        // 小米互联服务 ADD 帧读到的栈垃圾
+        assert_eq!(normalize_version(0x6c7ce7a3), 0);
     }
 
     #[test]
