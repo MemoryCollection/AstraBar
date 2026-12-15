@@ -35,6 +35,7 @@ impl DockWindow {
             dragging: false,
             drop_at: None,
             drag_from: None,
+            last_click: None,
         })
     }
 

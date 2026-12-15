@@ -22,7 +22,7 @@ use super::tray_icon::IconTable;
 use super::tray_registry;
 use super::tray_msg::{
     encode_click_v0, encode_click_v4, valid_callback_msg, TrayIdentity, NIN_SELECT,
-    WM_CONTEXTMENU, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE,
+    WM_CONTEXTMENU, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSELEAVE, WM_MOUSEMOVE,
     WM_RBUTTONDOWN, WM_RBUTTONUP,
 };
 
@@ -80,6 +80,9 @@ pub fn encode_hover(
 pub enum Button {
     Left,
     Right,
+    /// 左键双击的第二次点击（对齐 Explorer：先单击 NIN_SELECT，再补 DBLCLK）。
+    /// 只在 Dock 判定为双击时追加投递，单击行为完全不变。
+    LeftDouble,
 }
 
 /// 按按钮与协议版本算事件码。
@@ -91,6 +94,8 @@ pub fn click_event(button: Button, version: u32) -> u32 {
         Button::Right if version >= 3 => WM_CONTEXTMENU,
         Button::Left => WM_LBUTTONDOWN,
         Button::Right => WM_RBUTTONDOWN,
+        // 双击在 Explorer 协议里就是鼠标双击消息码，与版本无关；编码方式随版本走。
+        Button::LeftDouble => WM_LBUTTONDBLCLK,
     }
 }
 
@@ -110,7 +115,12 @@ pub fn send_click(
     let Some(entry) = list.iter().find(|e| {
         TrayIdentity { hwnd: e.identity.hwnd, uid: e.identity.uid, guid: e.identity.guid }
             .matches(&TrayIdentity { hwnd, uid, guid: None })
-    }) else { return false; };
+    }) else {
+        crate::core::support::debug(&format!(
+            "tray click ABORT: no entry for hwnd={} uid={} table_len={}", hwnd, uid, list.len()
+        ));
+        return false;
+    };
 
     // 真 Explorer 的 TRAYDATA 才是注册权威值：假宿主在 MODIFY 帧可能收到
     // callback_msg=0 / ver=0，直接照它发会投到 WM_NULL。读不到才回退图标表。
@@ -132,7 +142,13 @@ pub fn send_click(
     } else {
         entry.version
     };
-    if !valid_callback_msg(msg) { return false; }
+    if !valid_callback_msg(msg) {
+        crate::core::support::debug(&format!(
+            "tray click ABORT: invalid msg=0x{:x} hwnd={} uid={} authority_found={}",
+            msg, hwnd, uid, authority.is_some()
+        ));
+        return false;
+    }
     let event = click_event(button, version);
 
     // 点击前允许前台，否则应用弹窗被焦点锁挡住，表现为「点了没反应」
@@ -149,16 +165,22 @@ pub fn send_click(
     };
 
     let sent = unsafe { SendNotifyMessageW(HWND(target as *mut core::ffi::c_void), msg, WPARAM(wp), LPARAM(lp)) };
+    let send_err = if sent.is_ok() { 0 } else { std::io::Error::last_os_error().raw_os_error().unwrap_or(0) };
     dump_click(button, uid, msg, version, event, sent.is_ok());
     crate::core::support::debug(&format!(
-        "tray click button={:?} uid={} target={} msg=0x{:x} ver={} event=0x{:x} authority={} sent={}",
-        button, target_uid, target, msg, version, event, use_authority, sent.is_ok()
+        "tray click button={:?} uid={} target={} msg=0x{:x} ver={} event=0x{:x} authority={} sent={} err={} | entry(hwnd={} uid={} msg=0x{:x} ver={} exe={:?}) auth_detail={:?} target_alive={}",
+        button, target_uid, target, msg, version, event, use_authority, sent.is_ok(), send_err,
+        entry.identity.hwnd, entry.identity.uid, entry.callback_msg, entry.version, entry.exe,
+        authority.as_ref().map(|a| (a.hwnd, a.uid, a.msg, a.ver, a.exe.as_str())),
+        unsafe { super::tray::is_window_alive(target) }
     ));
-    // v0/v2 左键/右键需补一对 UP，否则应用认为按键未释放
-    if sent.is_ok() && version < 3 {
+    // v0/v2 左键/右键需补一对 UP，否则应用认为按键未释放。
+    // 双击事件本身即完整事件，且单击那一步已补过 UP，这里不再补。
+    if sent.is_ok() && version < 3 && button != Button::LeftDouble {
         let up = match button {
             Button::Left => WM_LBUTTONUP,
             Button::Right => WM_RBUTTONUP,
+            Button::LeftDouble => unreachable!(),
         };
         let (wp, lp) = encode_click_v0(target_uid, up);
         let _ = unsafe { SendNotifyMessageW(HWND(target as *mut core::ffi::c_void), msg, WPARAM(wp), LPARAM(lp)) };
@@ -229,7 +251,11 @@ fn dump_click(button: Button, uid: u32, msg: u32, version: u32, event: u32, sent
         return;
     }
     use std::io::Write;
-    let name = match button { Button::Left => "left", Button::Right => "right" };
+    let name = match button {
+        Button::Left => "left",
+        Button::Right => "right",
+        Button::LeftDouble => "leftdbl",
+    };
     let line = format!("{name}\tuid={uid}\tmsg=0x{msg:x}\tver={version}\tevent=0x{event:x}\tsent={sent}\n");
     if let Ok(mut f) = std::fs::OpenOptions::new()
         .create(true).append(true).open("target/d42-clicks.txt")
@@ -248,6 +274,9 @@ mod tests {
         assert_eq!(click_event(Button::Right, 3), WM_CONTEXTMENU);
         assert_eq!(click_event(Button::Left, 0), WM_LBUTTONDOWN);
         assert_eq!(click_event(Button::Right, 2), WM_RBUTTONDOWN);
+        // 双击事件码与托盘版本无关，恒为 WM_LBUTTONDBLCLK。
+        assert_eq!(click_event(Button::LeftDouble, 4), WM_LBUTTONDBLCLK);
+        assert_eq!(click_event(Button::LeftDouble, 0), WM_LBUTTONDBLCLK);
     }
 
     /// 原版悬停必须走 v3 编码：wParam=uID、lParam=WM_MOUSEMOVE。

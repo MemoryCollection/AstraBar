@@ -316,6 +316,9 @@ pub struct DockWindow {
     pub drop_at: Option<usize>,
     /// 拖动源格在 plan 中的下标。
     pub drag_from: Option<usize>,
+    /// 托盘格双击判定：上次左键点击的图标身份 (hwnd, uid) 与时刻。
+    /// 窗口类未注册 CS_DBLCLKS，系统不会发 DBLCLK，只能自己按时间阈值判定。
+    pub last_click: Option<(usize, u32, Instant)>,
 }
 
 pub fn slot_counts(shared: &Shared) -> (usize, usize) {

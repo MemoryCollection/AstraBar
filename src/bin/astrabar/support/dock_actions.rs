@@ -86,6 +86,24 @@ pub fn dock_click(
                 if !sent {
                     eprintln!("tray click not forwarded: tip={:?}", app.tip);
                 }
+                // 双击：窗口类未注册 CS_DBLCLKS，系统只发两次普通单击，
+                // 所以自己按「同一图标 + 500ms 内第二次」补一条 WM_LBUTTONDBLCLK。
+                // 单击照常先发，与 Explorer 的「单击 + 双击」序列一致；只认双击
+                // 的程序（如小米互联服务）此前完全无反应，这条补发才让它生效。
+                if button == Button::Left {
+                    let now = Instant::now();
+                    let is_double = dock.last_click.is_some_and(|(h, u, t)| {
+                        h == app.hwnd && u == app.uid && now.duration_since(t).as_millis() < 500
+                    });
+                    dock.last_click = if is_double { None } else { Some((app.hwnd, app.uid, now)) };
+                    if is_double {
+                        let dbl_sent = send_click(table, app.hwnd, app.uid, Button::LeftDouble, sx, sy);
+                        astrabar::core::support::debug(&format!(
+                            "tray double click tip={:?} hwnd={} uid={} dbl_sent={}",
+                            app.tip, app.hwnd, app.uid, dbl_sent
+                        ));
+                    }
+                }
             }
         }
     }
