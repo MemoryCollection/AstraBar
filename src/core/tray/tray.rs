@@ -25,11 +25,12 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowExW, GetPropW, HWND_TOPMOST,
-    PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SendMessageTimeoutW,
-    SendNotifyMessageW, SetPropW, SetWindowPos, CS_HREDRAW, CS_VREDRAW, HWND_BROADCAST, HMENU,
-    SMTO_ABORTIFHUNG, SWP_NOMOVE, SWP_NOACTIVATE, SWP_NOSIZE, WM_COPYDATA, WM_DESTROY,
-    WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WM_USER,
+    ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, DestroyWindow, FindWindowExW,
+    GetPropW, HWND_TOPMOST, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
+    SendMessageTimeoutW, SendNotifyMessageW, SetPropW, SetWindowPos, CS_HREDRAW, CS_VREDRAW,
+    HWND_BROADCAST, HMENU, MSGFLT_ALLOW, SMTO_ABORTIFHUNG, SWP_NOMOVE, SWP_NOACTIVATE,
+    SWP_NOSIZE, WM_COPYDATA, WM_DESTROY, WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    WM_USER,
 };
 
 use super::flyout::{answer_icon_rect, Placement, PlacementTable};
@@ -93,6 +94,23 @@ impl TrayHost {
             )
         }
         .map_err(|e| e.to_string())?;
+
+        // 自我提权后本进程是 High，而这个假 Shell_TrayWnd 也是 High。托盘图标注册是
+        // 各程序通过 Shell_NotifyIcon 间接向它发 WM_COPYDATA（SHELLTRAYDATA），另有
+        // TWM_GETTASKSWITCH(WM_USER+236) 等内部查询。UIPI 禁止 Medium→High 发这些消息
+        // （都不在白名单），不放行则所有托盘图标都注册不进来，Dock 一片空白。
+        // ChangeWindowMessageFilterEx 只对本进程创建的窗口生效，正是为此设计。
+        let allow_copy = unsafe {
+            ChangeWindowMessageFilterEx(hwnd, WM_COPYDATA, MSGFLT_ALLOW, None).is_ok()
+        };
+        let allow_switch = unsafe {
+            ChangeWindowMessageFilterEx(hwnd, WM_USER + 236, MSGFLT_ALLOW, None).is_ok()
+        };
+        crate::core::support::debug(&format!(
+            "tray host UIPI filter: WM_COPYDATA={} TWM_GETTASKSWITCH={}",
+            allow_copy, allow_switch
+        ));
+
         TRAY_STATE.with(|c| *c.borrow_mut() = Some(table));
         TRAY_PLACEMENTS.with(|c| *c.borrow_mut() = Some(placements));
         TRAY_REAL.set(real.0 as usize);
