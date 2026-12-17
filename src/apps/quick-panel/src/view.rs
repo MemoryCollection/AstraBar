@@ -110,17 +110,21 @@ fn wifi_glyph(canvas: &Canvas, cx: f32, cy: f32, s: f32, light: bool) {
     canvas.arc(cx, cy + 4.0 * s, 3.0 * s, 220.0, 100.0, col, 1.7 * s);
 }
 
-fn refresh_icon(canvas: &Canvas, cx: f32, cy: f32, s: f32, light: bool) {
-    let col = c("--ab-info-text", light);
-    canvas.arc(cx, cy, 5.0 * s, 40.0, 280.0, col, 1.5 * s);
-    canvas.polygon(
-        &[
-            (cx + 6.5 * s, cy - 4.0 * s),
-            (cx + 9.0 * s, cy - 1.0 * s),
-            (cx + 3.0 * s, cy - 0.5 * s),
-        ],
-        col,
-    );
+/// 顶部「更多」按钮：三个横排圆点。
+fn more_dots(canvas: &Canvas, cx: f32, cy: f32, s: f32, light: bool) {
+    let col = c("--ab-text-muted", light);
+    for i in -1..=1 {
+        let dx = cx + i as f32 * 4.5 * s;
+        canvas.ellipse(Rect::new(dx - 1.5 * s, cy - 1.5 * s, 3.0 * s, 3.0 * s), col);
+    }
+}
+
+/// 加密网络的橙黄小锁：锁梁（倒 U 弧）+ 锁体 + 锁孔。
+fn lock_icon(canvas: &Canvas, cx: f32, cy: f32, s: f32, light: bool) {
+    let gold = c("--ab-warning", light);
+    canvas.arc(cx, cy - 1.5 * s, 3.6 * s, 180.0, 180.0, gold, 2.0 * s);
+    canvas.fill_rounded(Rect::new(cx - 6.0 * s, cy - 1.5 * s, 12.0 * s, 9.0 * s), 2.0 * s, gold);
+    canvas.ellipse(Rect::new(cx - 1.1 * s, cy + 1.0 * s, 2.2 * s, 3.2 * s), c("--ab-input", light));
 }
 
 fn signal(canvas: &Canvas, x: f32, bottom: f32, percent: u32, s: f32, light: bool) {
@@ -258,14 +262,14 @@ fn draw_wifi(canvas: &Canvas, fonts: &Fonts, l: &Layout, st: &PanelState, hover:
     let connected = if st.wifi.connected_ssid.is_empty() { "未连接".to_string() } else { st.wifi.connected_ssid.clone() };
     let signal_pct = st.wifi.networks.iter().find(|n| n.connected).map(|n| n.signal).unwrap_or(0);
     let value_r = Rect::new(l.wifi_head.x + 100.0 * l.scale, l.wifi_head.y, l.wifi_head.w - 134.0 * l.scale, l.wifi_head.h);
-    signal(canvas, value_r.x, value_r.y + value_r.h - 1.0 * l.scale, signal_pct, l.scale, light);
+    signal(canvas, value_r.x, value_r.y + value_r.h / 2.0 + 5.0 * l.scale, signal_pct, l.scale, light);
     let text_r = Rect::new(value_r.x + 18.0 * l.scale, value_r.y, value_r.w - 18.0 * l.scale, value_r.h);
-    label_right(canvas, &fit(&connected, text_r.w, canvas, fonts.small, fonts.format), text_r, fonts.small, fonts.format, c("--ab-signal-bar", light));
+    label_right(canvas, &fit(&connected, text_r.w, canvas, fonts.small, fonts.format), text_r, fonts.small, fonts.format, c("--ab-signal-text", light));
 
     if hover == Hit::WifiRefresh {
         canvas.fill_rounded(l.refresh, 5.0 * l.scale, c("--ab-surface-hover", light));
     }
-    refresh_icon(canvas, l.refresh.x + l.refresh.w / 2.0, l.refresh.y + l.refresh.h / 2.0, l.scale, light);
+    more_dots(canvas, l.refresh.x + l.refresh.w / 2.0, l.refresh.y + l.refresh.h / 2.0, l.scale, light);
 
     if st.password_for.is_some() {
         draw_password(canvas, fonts, l, st, hover, light);
@@ -324,19 +328,24 @@ fn draw_network(canvas: &Canvas, fonts: &Fonts, l: &Layout, index: usize, hover:
         canvas.rect(Rect::new(row.x, row.y + 3.0 * l.scale, 3.0 * l.scale, row.h - 6.0 * l.scale), c("--ab-signal", light));
     }
     let s = l.scale;
-    signal(canvas, row.x + 12.0 * s, row.y + row.h / 2.0 + 6.0 * s, net.signal, s, light);
-    let name_r = Rect::new(row.x + 34.0 * s, row.y, row.w - 120.0 * s, row.h);
-    canvas.text(&fit(&net.ssid, name_r.w, canvas, fonts.body, fonts.format), name_r, fonts.body, fonts.format, c("--ab-text", light));
+    // 四列共用固定的左右边界：信号格 | 名称 | 状态 | 百分比，行与行严格对齐。
+    // 信号格最高一根 10*s，底边取中心 +5*s 才能让图形视觉中心与文字基线居中。
+    signal(canvas, row.x + 12.0 * s, row.y + row.h / 2.0 + 5.0 * s, net.signal, s, light);
+    // 四列文字统一字号，行内高低一致看着整齐；只有图标（信号格/锁）不占字号。
+    let name_r = Rect::new(row.x + 34.0 * s, row.y, row.w - 138.0 * s, row.h);
+    canvas.text(&fit(&net.ssid, name_r.w, canvas, fonts.small, fonts.format), name_r, fonts.small, fonts.format, c("--ab-text", light));
+    // 状态列与百分比列各占固定宽、中心固定，两列之间留 8*s 空隙，不再重叠。
+    let status_r = Rect::new(row.x + row.w - 104.0 * s, row.y, 44.0 * s, row.h);
+    let status_cx = status_r.x + status_r.w / 2.0;
+    let status_cy = row.y + row.h / 2.0;
     if net.connected {
-        let r = Rect::new(row.x + row.w - 64.0 * s, row.y, 36.0 * s, row.h);
-        canvas.text("已连接", r, fonts.tiny, fonts.center, c("--ab-signal-text", light));
+        canvas.text("已连接", status_r, fonts.small, fonts.center, c("--ab-text-subtle", light));
     } else if net.secured {
-        let r = Rect::new(row.x + row.w - 64.0 * s, row.y, 36.0 * s, row.h);
-        canvas.text("加密", r, fonts.tiny, fonts.center, c("--ab-text-subtle", light));
+        lock_icon(canvas, status_cx, status_cy, s, light);
     }
+    let pct_r = Rect::new(row.x + row.w - 52.0 * s, row.y, 44.0 * s, row.h);
     let pct = format!("{}%", net.signal);
-    let r = Rect::new(row.x + row.w - 34.0 * s, row.y, 30.0 * s, row.h);
-    canvas.text(&pct, r, fonts.tiny, fonts.center, c("--ab-text-subtle", light));
+    canvas.text(&pct, pct_r, fonts.small, fonts.center, c("--ab-text-subtle", light));
 }
 
 fn draw_scrollbar(canvas: &Canvas, l: &Layout, st: &PanelState, hover: Hit, drag: Option<Drag>, light: bool) {
