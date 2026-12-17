@@ -21,8 +21,8 @@ name = "astrabar-mail-watch"
 path = "src/bin/mail-watch/main.rs"
 
 [workspace]
-# 子应用（设置/邮箱/快速设置）统一放在 src/apps 下，与主程序源码同树。
-# 三者都用 Dioxus/WebView2，合并 workspace 共享依赖缓存。
+# 子应用（设置/邮箱/快速设置/日历）统一放在 src/apps 下，与主程序源码同树。
+# 设置/邮箱/日历用 Dioxus/WebView2，快速设置用 Win32/GDI+ 自绘；合并 workspace 共享依赖缓存。
 members = ["src/apps/mail-app", "src/apps/settings-ui", "src/apps/quick-panel", "src/apps/calendar-app", "src/apps/ui-common", "src/apps/tokens"]
 resolver = "2"
 

@@ -135,10 +135,8 @@ name = "astrabar-quick-panel"
 version = "0.1.0"
 dependencies = [
  "astrabar",
- "astrabar-ui-style",
- "dioxus",
- "serde_json",
- "tokio",
+ "astrabar-tokens",
+ "windows 0.101.0",
 ]
 
 [[package]]

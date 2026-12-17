@@ -1,4 +1,4 @@
-//! 打开快速设置子进程（Dioxus/WebView2）。主程序自身不加载 Dioxus，子进程关闭即释放全部内存。
+//! 打开快速设置自绘子进程（Win32/GDI+）。主程序自身不加载面板绘制，子进程关闭即释放全部内存。
 
 use std::path::PathBuf;
 
@@ -9,7 +9,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     ShowWindow, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SW_RESTORE,
 };
 
-/// 与 quick-panel/main.rs 的 WindowBuilder title 一致。
+/// 与 quick-panel/main.rs 的窗口标题一致。
 const PANEL_TITLE: &str = "星坞 快速设置";
 /// 与 quick-panel/main.rs 的 window classname 一致（单实例激活用）。
 const PANEL_WINDOW_CLASS: &str = "AstraBar.QuickPanel.Wry";
@@ -19,7 +19,7 @@ fn wake_existing(anchor_x: i32, bottom_y: i32) -> bool {
     let title: Vec<u16> = PANEL_TITLE.encode_utf16().chain(std::iter::once(0)).collect();
     let class: Vec<u16> = PANEL_WINDOW_CLASS.encode_utf16().chain(std::iter::once(0)).collect();
     unsafe {
-        // 先按标题找，再用窗口类名兜底（Dioxus 的标题可能带后缀）。
+        // 先按标题找，再用窗口类名兜底（窗口标题被系统改写时仍能找到）。
         let hwnd = FindWindowW(None, PCWSTR(title.as_ptr()))
             .or_else(|_| FindWindowW(PCWSTR(class.as_ptr()), None))
             .unwrap_or_default();
