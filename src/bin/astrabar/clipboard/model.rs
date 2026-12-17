@@ -130,33 +130,6 @@ pub fn suppress_next() {
 
 /// 写剪贴板并抑制本次取样，供面板「点击条目复制」/「复制译文」使用。
 pub fn write_text(text: &str) -> bool {
-    use windows::Win32::System::DataExchange::{
-        CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
-    };
-    use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
-
     suppress_next();
-    unsafe {
-        if OpenClipboard(None).is_err() {
-            return false;
-        }
-        let _ = EmptyClipboard();
-        let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-        let Ok(handle) = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2) else {
-            let _ = CloseClipboard();
-            return false;
-        };
-        if handle.0.is_null() {
-            let _ = CloseClipboard();
-            return false;
-        }
-        let ptr = GlobalLock(handle);
-        if !ptr.is_null() {
-            std::ptr::copy_nonoverlapping(wide.as_ptr(), ptr as *mut u16, wide.len());
-        }
-        let _ = GlobalUnlock(handle);
-        let result = SetClipboardData(13u32, Some(std::mem::transmute(handle)));
-        let _ = CloseClipboard();
-        result.is_ok()
-    }
+    astrabar::core::clipboard::set_text(text).is_ok()
 }

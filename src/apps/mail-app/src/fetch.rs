@@ -48,6 +48,8 @@ pub struct MailStore {
     /// 译文是否占据正文位置；关掉后仍可看原文。
     pub show_translation: bool,
     pub translate_status: String,
+    /// 复制验证码的结果反馈；WebView 内静默失败时用户也能看到。
+    pub copy_status: String,
     /// UI 挂载/点击时取走并投递到后台线程的已读同步任务。
     pub pending_sync: Option<ReadSyncJob>,
     /// 点击翻译时投递到后台线程的翻译任务。
@@ -166,6 +168,7 @@ impl MailStore {
         self.translated.clear();
         self.show_translation = false;
         self.translate_status.clear();
+        self.copy_status.clear();
         self.pending_translate = None;
         if !was_unread {
             return;
@@ -204,6 +207,7 @@ impl MailStore {
         self.translated.clear();
         self.show_translation = false;
         self.translate_status.clear();
+        self.copy_status.clear();
         self.pending_translate = None;
 
         let result = (|| -> Result<Vec<MailMessage>, String> {
@@ -330,6 +334,14 @@ impl MailStore {
         if !self.translated.is_empty() {
             self.show_translation = !self.show_translation;
         }
+    }
+
+    /// 直接写系统剪贴板：WebView 的 Clipboard API 在异步回调里会被静默拒绝。
+    pub fn copy_code(&mut self, code: &str) {
+        self.copy_status = match astrabar::core::clipboard::set_text(code) {
+            Ok(()) => "已复制".into(),
+            Err(e) => format!("复制失败：{e}"),
+        };
     }
 }
 

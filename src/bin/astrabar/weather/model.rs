@@ -97,7 +97,7 @@ pub fn warning_notice(w: &Warning) -> Notice {
         notice = notice.line(text);
     }
     notice
-        .footer("点击查看天气详情")
+        .source("天气预警")
         .action(NoticeAction::Weather)
 }
 

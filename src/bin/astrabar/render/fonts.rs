@@ -86,10 +86,11 @@ impl Inner {
             let small = create_font(family, 11.0 * scale, FontStyleRegular.0)?;
             // 9px 在 125% 缩放下只有 11 物理像素，细体小字发虚；10px 明显更清晰。
             let tiny = create_font(family, 10.0 * scale, FontStyleRegular.0)?;
-            // 横幅放大档：标题 16bold、正文 14、页脚 12，配合更大的卡片阅读更省力。
-            let notice_title = create_font(family, 16.0 * scale, FontStyleBold.0)?;
-            let notice_body = create_font(family, 14.0 * scale, FontStyleRegular.0)?;
-            let notice_footer = create_font(family, 12.0 * scale, FontStyleRegular.0)?;
+            // 横幅放大档：标题 17bold、正文 13、页脚 11，三级落差拉开到 4/2px。
+            // 正文降一档让标题更突出，页脚退到更轻的一档，避免和正文抢视觉重量。
+            let notice_title = create_font(family, 17.0 * scale, FontStyleBold.0)?;
+            let notice_body = create_font(family, 13.0 * scale, FontStyleRegular.0)?;
+            let notice_footer = create_font(family, 11.0 * scale, FontStyleRegular.0)?;
 
             let mut format: *mut GpStringFormat = std::ptr::null_mut();
             if !status_ok(GdipCreateStringFormat(0, 0, &mut format)) {

@@ -21,7 +21,7 @@ fn level_of(percent: u32) -> usize {
 #[component]
 pub fn SignalIcon(percent: u32) -> Element {
     let level = level_of(percent);
-    let color = if level <= 1 { "#e0a33a" } else { "#8ab4f8" };
+    let color = if level <= 1 { "var(--ab-warning)" } else { "var(--ab-signal-bar)" };
     rsx! {
         svg {
             class: "sig",
@@ -33,7 +33,7 @@ pub fn SignalIcon(percent: u32) -> Element {
                     width: "3",
                     height: "{4 + i * 2}",
                     rx: "1",
-                    fill: if i < level { color } else { "#3f4658" },
+                    fill: if i < level { color } else { "var(--ab-line-strong)" },
                 }
             }
         }
@@ -47,7 +47,7 @@ pub fn WifiGlyph() -> Element {
         svg {
             class: "wifi-glyph",
             view_box: "0 0 20 16", width: "17", height: "14",
-            fill: "none", stroke: "#8ab4f8", stroke_width: "1.7",
+            fill: "none", stroke: "var(--ab-signal-bar)", stroke_width: "1.7",
             stroke_linecap: "round",
             path { d: "M1.6 6.4 A 12 12 0 0 1 18.4 6.4" }
             path { d: "M4.8 10.1 A 7.4 7.4 0 0 1 15.2 10.1" }

@@ -1,0 +1,14 @@
+[package]
+name = "astrabar-tokens"
+version = "0.1.0"
+edition = "2021"
+description = "星坞共享设计令牌：明暗双套 CSS 变量与 GDI ARGB 色值，零依赖"
+publish = false
+
+[lib]
+name = "astrabar_tokens"
+path = "src/lib.rs"
+
+[dependencies]
+# 刻意保持零依赖：主程序与 Dioxus 子窗口都要引用它，
+# 不能把 dioxus / windows 等重量级依赖带进彼此的依赖树。

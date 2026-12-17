@@ -92,6 +92,7 @@ dependencies = [
 name = "astrabar"
 version = "0.1.0"
 dependencies = [
+ "astrabar-tokens",
  "base64 0.22.1",
  "chrono",
  "ed25519-compact",
@@ -154,9 +155,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "astrabar-tokens"
+version = "0.1.0"
+
+[[package]]
 name = "astrabar-ui-style"
 version = "0.1.0"
 dependencies = [
+ "astrabar-tokens",
  "dioxus",
  "windows 0.101.0",
 ]

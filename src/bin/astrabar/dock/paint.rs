@@ -131,9 +131,11 @@ impl DockWindow {
             let icon_x = left + (m.slot_base - icon_size) / 2.0;
             let icon_y = base_y + (m.slot_base - icon_size) / 2.0;
             let active = matches!(kind, SlotKind::Window(i) if shared.windows.get(*i).is_some_and(|a| a.is_active()));
-            let raised = active || self.hover == Some(index) || (self.dragging && Some(index) == drag_index);
+            // 悬停不提亮底板：玻璃底板悬停提亮会在图标外围多出一圈可见高亮框，
+            // 局部重绘时还会被 clip 切出残边。active/dragging 保留提亮作状态区分。
+            let raised = active || (self.dragging && Some(index) == drag_index);
             // 玻璃态每个图标都垫圆角底板 + 柔和投影，图标浮在磨砂面板上；
-            // 悬停/活动时底板提亮一档，经典态仍只留指示点不加板。
+            // 经典态仍只留指示点不加板。
             if glass {
                 let tile = icon_size + m.scale * 8.0;
                 render::paint::glass_icon_tile(
@@ -205,7 +207,8 @@ impl DockWindow {
                     }
                 }
             }
-            if indicator || self.hover == Some(index) || (self.dragging && Some(index) == drag_index) {
+            // 底部指示点只表示「运行中 / 拖拽中」，悬停不再画强调色小圆点。
+            if indicator || (self.dragging && Some(index) == drag_index) {
                 let dot_w = m.px(4.0) as f32;
                 let dot_h = (m.px(3.0) as f32).max(2.0);
                 self.canvas.fill_rounded_rect(

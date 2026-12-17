@@ -97,7 +97,9 @@ fn notice_from(p: NoticePayload) -> crate::banner::Notice {
     if !p.line.is_empty() {
         n = n.line(p.line);
     }
-    n.footer(p.footer).action(action)
+    // IPC 协议的 footer 字段保留兼容，新布局统一用来源说明；邮件来源固定。
+    let _ = p.footer;
+    n.source("邮件应用").action(action)
 }
 
 fn spawn_watch() {

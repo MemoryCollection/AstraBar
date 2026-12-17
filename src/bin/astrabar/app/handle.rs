@@ -84,11 +84,13 @@ impl AppState {
                     let Self { docks, capsule, shared, .. } = self;
                     let mut animating = false;
                     if let Some(dock) = docks.iter_mut().find(|d| d.hwnd == hwnd) {
-                        // Dock 悬停缩放只动 1~2 格，局部重绘代替整条 Dock。
+                        // 悬停缩放用全量重绘：局部重绘的直角 clip 边界会在图标外围
+                        // 留下一圈残缺的接缝框（重画区与旧像素色差），且 dock 只有
+                        // 449×55，全量成本可忽略。changed 只用于判断是否仍在动画。
                         let changed = dock.tick();
                         animating = !changed.is_empty();
                         if animating {
-                            dock.draw_partial(shared, &changed);
+                            dock.draw(shared);
                         }
                     } else if capsule.hwnd == hwnd {
                         // 胶囊展开动画宽高一起变，每帧整窗内容都不同，保持全量。

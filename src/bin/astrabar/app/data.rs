@@ -44,10 +44,11 @@ impl AppState {
                         notice.id.clone(),
                         banner::NoticeIcon::Info,
                         0xFF4C8DFF,
-                        format!("日程提醒 · {}", notice.title),
+                        "日程提醒",
                     )
+                    .line(notice.title)
                     .line(notice.body)
-                    .footer("点击查看日历")
+                    .source("日历应用")
                     .action(banner::NoticeAction::Calendar);
                     if self.banner.push(banner_notice) {
                         let _ = unsafe {

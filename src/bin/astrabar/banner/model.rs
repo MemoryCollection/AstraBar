@@ -35,9 +35,11 @@ pub struct Notice {
     pub title: String,
     /// 正文行，逐行绘制；过长自动折行，最多展示 MAX_BODY_ROWS 行。
     pub lines: Vec<String>,
-    /// 底部灰色提示（如「点击查看天气」）。
+    /// 底部灰色提示（兼容旧调用；新布局改用 source 显示「来自：xxx」）。
     pub footer: String,
-    /// 点卡片主体时触发的跳转（右上 × 始终是关闭，不吃这个动作）。
+    /// 页脚来源说明（如「邮件应用」），绘制时加「来自：」前缀。
+    pub source: String,
+    /// 点卡片主体或右侧「查看详情」按钮时触发的跳转（右上 × 始终是关闭）。
     pub action: NoticeAction,
 }
 
@@ -50,6 +52,7 @@ impl Notice {
             title: title.into(),
             lines: Vec::new(),
             footer: String::new(),
+            source: String::new(),
             action: NoticeAction::None,
         }
     }
@@ -65,6 +68,12 @@ impl Notice {
         self
     }
 
+    /// 页脚来源说明，绘制时加「来自：」前缀（如「邮件应用」→「来自：邮件应用」）。
+    pub fn source(mut self, text: impl Into<String>) -> Self {
+        self.source = text.into();
+        self
+    }
+
     /// 声明点击卡片后跳转到哪个模块。
     pub fn action(mut self, action: NoticeAction) -> Self {
         self.action = action;
@@ -77,6 +86,8 @@ pub struct NoticeItem {
     pub born: Instant,
     /// 用户点了关闭：进入淡出，播完再移除。
     pub closing_at: Option<Instant>,
+    /// 按正文宽度截断后的单行标题（超出补省略号，不参与折行）。
+    pub title_text: String,
     /// 正文按卡片宽度折行后的结果（已考虑 MAX_BODY_ROWS 上限）。
     pub body_rows: Vec<String>,
     /// 本卡片实际高度（物理像素）= 最小高度 + 多出正文行的行高。

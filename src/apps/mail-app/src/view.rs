@@ -13,50 +13,50 @@ const STYLE: &str = r#"
     html, body { margin: 0; height: 100%; }
     body {
         font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
-        font-size: 14px; line-height: 1.6; color: #e8e8ef;
-        background: #17171c; overflow: hidden;
+        font-size: 14px; line-height: 1.6; color: var(--ab-text);
+        background: var(--ab-frame); overflow: hidden;
     }
     .app { display: flex; flex-direction: column; height: 100vh; }
     .topbar {
         display: flex; align-items: center; gap: 16px; height: 46px;
-        padding: 0 4px 0 18px; background: #202027; border-bottom: 1px solid #303038;
+        padding: 0 4px 0 18px; background: var(--ab-surface-alt); border-bottom: 1px solid var(--ab-line);
         flex: 0 0 auto; user-select: none;
     }
     /* 顶栏兼任自绘标题栏：按钮保持原生 caption 按钮的手感。 */
     .topbar .tb-btn {
         width: 40px; height: 100%; flex: 0 0 40px; border: 0; background: transparent;
-        color: #9a9aa5; cursor: default; font-size: 15px; line-height: 1;
+        color: var(--ab-text-muted); cursor: default; font-size: 15px; line-height: 1;
         display: flex; align-items: center; justify-content: center;
     }
-    .topbar .tb-btn:hover { background: #2c3244; color: #e6e8f0; }
-    .topbar .tb-btn.close:hover { background: #c42b1c; color: #fff; }
-    .brand { font-size: 16px; font-weight: 700; color: #f2f2f6; }
-    .summary { color: #9a9aa5; font-size: 12px; flex: 1; }
-    .status { color: #7f9bd0; font-size: 12px; }
+    .topbar .tb-btn:hover { background: var(--ab-surface-hover); color: var(--ab-text); }
+    .topbar .tb-btn.close:hover { background: var(--ab-danger-hover); color: #fff; }
+    .brand { font-size: 16px; font-weight: 700; color: var(--ab-text); }
+    .summary { color: var(--ab-text-muted); font-size: 12px; flex: 1; }
+    .status { color: var(--ab-info-text); font-size: 12px; }
     .main { display: flex; flex: 1; min-height: 0; }
     .sidebar {
-        width: 213px; flex: 0 0 213px; border-right: 1px solid #303038;
-        display: flex; flex-direction: column; min-height: 0; background: #1c1c22;
+        width: 213px; flex: 0 0 213px; border-right: 1px solid var(--ab-line);
+        display: flex; flex-direction: column; min-height: 0; background: var(--ab-surface-alt);
     }
     .section-title {
-        padding: 12px 14px 6px; color: #777783; font-size: 12px; letter-spacing: .5px;
+        padding: 12px 14px 6px; color: var(--ab-text-faint); font-size: 12px; letter-spacing: .5px;
     }
     .accounts { display: flex; gap: 6px; padding: 0 12px 8px; flex-wrap: wrap; }
     .account {
-        background: #282830; color: #c9c9d2; border: 1px solid #363640;
+        background: var(--ab-surface-2); color: var(--ab-text-muted); border: 1px solid var(--ab-line);
         border-radius: 5px; padding: 4px 10px; font-size: 12px; cursor: pointer;
     }
-    .account.active { background: #31436b; color: #dce8ff; border-color: #5277bd; }
+    .account.active { background: var(--ab-signal-soft); color: var(--ab-unread-fg); border-color: var(--ab-signal-line); }
     .account-line { display: flex; flex-direction: column; align-items: flex-start; }
-    .watch-text { color: #8d8d99; font-size: 11px; margin-top: 2px; }
+    .watch-text { color: var(--ab-text-muted); font-size: 11px; margin-top: 2px; }
     .watch-dot {
         display: inline-block; width: 7px; height: 7px; border-radius: 50%;
         margin-right: 5px; vertical-align: middle;
     }
-    .watch-dot.ok { background: #5ad18a; }
-    .watch-dot.warn { background: #e5b567; }
-    .watch-dot.fail { background: #e57373; }
-    .watch-dot.dim { background: #6a6a75; }
+    .watch-dot.ok { background: var(--ab-success); }
+    .watch-dot.warn { background: var(--ab-warning); }
+    .watch-dot.fail { background: var(--ab-danger); }
+    .watch-dot.dim { background: var(--ab-status-dim); }
     .top-watch { display: flex; align-items: center; gap: 4px; }
     .list { flex: 1; overflow-y: auto; padding: 0 8px 8px; }
     .mail-item {
@@ -64,75 +64,75 @@ const STYLE: &str = r#"
         border: 0; border-radius: 6px; padding: 10px; margin-bottom: 4px;
         color: inherit; cursor: pointer; border-left: 3px solid transparent;
     }
-    .mail-item:hover { background: #24242c; }
-    .mail-item.active { background: #2a2d38; border-left-color: #8fb4ff; }
+    .mail-item:hover { background: var(--ab-surface-2); }
+    .mail-item.active { background: var(--ab-surface-2); border-left-color: var(--ab-signal-text); }
     .mail-top { display: flex; justify-content: space-between; gap: 8px; }
-    .sender { font-weight: 600; color: #e5e5ec; font-size: 12px; }
-    .time { color: #7f7f8a; font-size: 11px; flex: 0 0 auto; }
+    .sender { font-weight: 600; color: var(--ab-text); font-size: 12px; }
+    .time { color: var(--ab-text-subtle); font-size: 11px; flex: 0 0 auto; }
     .subject {
-        color: #d5d5de; font-size: 12px; margin-top: 2px;
+        color: var(--ab-text); font-size: 12px; margin-top: 2px;
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     .preview {
-        color: #85858f; font-size: 11px; margin-top: 2px;
+        color: var(--ab-text-faint); font-size: 11px; margin-top: 2px;
         overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     .badge {
         display: inline-block; margin-right: 6px; padding: 0 5px;
         border-radius: 3px; font-size: 11px; line-height: 17px;
     }
-    .badge.unread { background: #3a4e78; color: #bcd2ff; }
-    .badge.code { background: #4a3a1e; color: #ffd68a; }
+    .badge.unread { background: var(--ab-unread-bg); color: var(--ab-unread-fg); }
+    .badge.code { background: var(--ab-code-bg); color: var(--ab-code-fg); }
     .more {
-        margin: 4px 12px 12px; padding: 7px; background: #25252d;
-        border: 1px solid #383842; border-radius: 5px; color: #b9b9c4; cursor: pointer;
+        margin: 4px 12px 12px; padding: 7px; background: var(--ab-surface);
+        border: 1px solid var(--ab-line); border-radius: 5px; color: var(--ab-text-muted); cursor: pointer;
     }
-    .more:hover { background: #2d2d36; }
+    .more:hover { background: var(--ab-surface-hover); }
     .more:disabled { opacity: .45; cursor: default; }
     /* 深色滚动条：列表与详情统一管理，避免 WebView2 默认浅色条破坏配色。 */
-    .list, .detail { scrollbar-width: thin; scrollbar-color: #444451 transparent; }
+    .list, .detail { scrollbar-width: thin; scrollbar-color: var(--ab-scroll-thumb) transparent; }
     .list::-webkit-scrollbar, .detail::-webkit-scrollbar { width: 10px; }
     .list::-webkit-scrollbar-track, .detail::-webkit-scrollbar-track {
         background: transparent;
     }
     .list::-webkit-scrollbar-thumb, .detail::-webkit-scrollbar-thumb {
-        background: #444451; border: 2px solid transparent; border-radius: 8px;
+        background: var(--ab-scroll-thumb); border: 2px solid transparent; border-radius: 8px;
         background-clip: padding-box;
     }
     .list::-webkit-scrollbar-thumb:hover, .detail::-webkit-scrollbar-thumb:hover {
-        background: #66667a; border: 2px solid transparent; border-radius: 8px;
+        background: var(--ab-scroll-thumb-hover); border: 2px solid transparent; border-radius: 8px;
         background-clip: padding-box;
     }
     .filter-row { display: flex; gap: 6px; padding: 0 12px 8px; }
     .filter-btn {
         flex: 1; padding: 5px 0; text-align: center; font-size: 12px;
-        background: #25252d; color: #9a9aa5; border: 1px solid #363640;
+        background: var(--ab-surface); color: var(--ab-text-muted); border: 1px solid var(--ab-line);
         border-radius: 5px; cursor: pointer;
     }
-    .filter-btn.active { background: #31436b; color: #dce8ff; border-color: #5277bd; }
+    .filter-btn.active { background: var(--ab-signal-soft); color: var(--ab-unread-fg); border-color: var(--ab-signal-line); }
     .detail { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 28px; }
-    .detail h1 { font-size: 20px; margin: 0 0 10px; color: #f5f5f8; word-break: break-all; }
-    .meta { color: #9595a0; font-size: 13px; margin-bottom: 3px; word-break: break-all; }
-    .label { color: #6f6f7a; margin-right: 6px; }
-    .divider { border: 0; border-top: 1px solid #34343d; margin: 16px 0; }
+    .detail h1 { font-size: 20px; margin: 0 0 10px; color: var(--ab-text); word-break: break-all; }
+    .meta { color: var(--ab-text-muted); font-size: 13px; margin-bottom: 3px; word-break: break-all; }
+    .label { color: var(--ab-text-faint); margin-right: 6px; }
+    .divider { border: 0; border-top: 1px solid var(--ab-line); margin: 16px 0; }
     .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
     .action {
-        background: #2a2a33; color: #cfcfd8; border: 1px solid #3b3b45;
+        background: var(--ab-surface-2); color: var(--ab-text); border: 1px solid var(--ab-line);
         border-radius: 5px; padding: 6px 12px; cursor: pointer; font-size: 13px;
     }
-    .action:hover { background: #34343f; }
+    .action:hover { background: var(--ab-surface-hover); }
     .code-box {
         display: flex; align-items: center; gap: 14px; margin: 14px 0;
-        padding: 14px 16px; border: 1px dashed #6f5a2a; border-radius: 8px;
-        background: #242018;
+        padding: 14px 16px; border: 1px dashed var(--ab-code-box-line); border-radius: 8px;
+        background: var(--ab-code-box-bg);
     }
-    .code-number { color: #ffc857; font-size: 28px; font-weight: 700; letter-spacing: 2px; }
-    .code-note { color: #9c927d; font-size: 12px; }
-    .body { white-space: pre-wrap; word-break: break-word; color: #dedee6; }
-    .hint { color: #7f8fa8; font-size: 12px; margin: 4px 0 10px; }
-    .error { color: #ff8f8f; font-size: 15px; padding: 30px; }
-    .empty { color: #777783; padding: 60px 10px; text-align: center; }
-    .list-empty { color: #777783; padding: 24px 10px; text-align: center; font-size: 12px; }
+    .code-number { color: var(--ab-code-number); font-size: 28px; font-weight: 700; letter-spacing: 2px; }
+    .code-note { color: var(--ab-code-note); font-size: 12px; }
+    .body { white-space: pre-wrap; word-break: break-word; color: var(--ab-text); }
+    .hint { color: var(--ab-text-subtle); font-size: 12px; margin: 4px 0 10px; }
+    .error { color: var(--ab-danger-text); font-size: 15px; padding: 30px; }
+    .empty { color: var(--ab-text-faint); padding: 60px 10px; text-align: center; }
+    .list-empty { color: var(--ab-text-faint); padding: 24px 10px; text-align: center; font-size: 12px; }
 "#;
 
 /// 翻译同样丢阻塞线程池：长邮件按块请求，UI 线程只显示「翻译中…」并接收结果。
@@ -191,6 +191,11 @@ pub fn app() -> Element {
         "查看原文".to_string()
     } else {
         "查看译文".to_string()
+    };
+    let copy_note = if state.copy_status.is_empty() {
+        "验证码 · 自动抽取".to_string()
+    } else {
+        format!("验证码 · {}", state.copy_status)
     };
     let (watch_class, watch_text) = watch_status_view(&state.watch_status, &state.account_id, true);
     let account_rows: Vec<(String, String, &'static str, String)> = state
@@ -372,17 +377,12 @@ pub fn app() -> Element {
                             if let Some(code) = &mail.code {
                                 div { class: "code-box",
                                     span { class: "code-number", "{code}" }
-                                    span { class: "code-note", "验证码 · 自动抽取" }
+                                    span { class: "code-note", "{copy_note}" }
                                     button {
                                         class: "action",
                                         onclick: {
                                             let code = code.clone();
-                                            move |_| {
-                                                let json = serde_json::to_string(&code).unwrap_or_else(|_| "\"\"".into());
-                                                let _ = dioxus::document::eval(
-                                                    &format!("navigator.clipboard.writeText({json})")
-                                                );
-                                            }
+                                            move |_| store.write().copy_code(&code)
                                         },
                                         "复制验证码"
                                     }

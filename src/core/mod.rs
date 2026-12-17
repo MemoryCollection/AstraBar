@@ -7,6 +7,7 @@
 //! - `mail`：IMAP IDLE 收信与邮件解析
 
 pub mod calendar;
+pub mod clipboard;
 pub mod color_mode;
 pub mod config;
 pub mod support;

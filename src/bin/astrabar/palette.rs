@@ -1,11 +1,16 @@
 //! 主程序自绘浮层的明暗调色板。
 //!
-//! 每个语义色一对深浅取值，集中在这里便于核对是否漏配。绘制模块只调用
-//! `palette::xxx()`，不自己写颜色常量；当前明暗由 `set_light()` 切换，
+//! 色值不在这里定义，统一取自 `astrabar_tokens::GDI_COLORS`，
+//! 与 Dioxus/WebView2 子窗口共用一份视觉真源。本文件只负责把 GDI 语义名
+//! 映射到令牌名，并维护当前明暗状态。
+//!
+//! 绘制模块只调用 `palette::xxx()`，不自己写颜色常量；当前明暗由 `set_light()` 切换，
 //! 启动时按 settings.json 的 color_mode 设定，之后随设置文件热加载。
 //! 语义图标色（天气/预警/芯片）不随明暗变化，仍留在各自模块里。
 
 use std::sync::atomic::{AtomicBool, Ordering};
+
+use astrabar_tokens::gdi_argb;
 
 static LIGHT: AtomicBool = AtomicBool::new(false);
 
@@ -18,91 +23,100 @@ pub fn is_light() -> bool {
     LIGHT.load(Ordering::Relaxed)
 }
 
+/// 令牌名写错时用洋红兜底，让缺色在界面上一眼暴露，而不是静默变黑。
 #[inline]
-fn pick(dark: u32, light: u32) -> u32 {
-    if is_light() { light } else { dark }
+fn pick(name: &str) -> u32 {
+    gdi_argb(name, is_light()).unwrap_or(0xFFFF00FF)
 }
 
 macro_rules! color {
-    ($name:ident, $dark:expr, $light:expr) => {
+    ($name:ident, $token:literal) => {
         #[inline]
         pub fn $name() -> u32 {
-            pick($dark, $light)
+            pick($token)
         }
     };
 }
 
 // —— 通用结构色 ——
-color!(panel, 0xFF1A1A1F, 0xFFF2F3F6);
-color!(panel_soft, 0xFF22222A, 0xFFE8EAF0);
-color!(slot_hover, 0x36FFFFFF, 0x20000000);
-color!(separator, 0x59FFFFFF, 0x3A000000);
-color!(active, 0xFFEDEDF2, 0xFF2A2D36);
-color!(text, 0xFFF2F2F6, 0xFF24262E);
-color!(text_dim, 0xFFD2D2DA, 0xFF4E515C);
-color!(text_faint, 0xFF85858E, 0xFF727580);
+color!(panel, "panel");
+color!(panel_soft, "panel_soft");
+color!(slot_hover, "slot_hover");
+color!(separator, "separator");
+color!(active, "active");
+color!(text, "text");
+color!(text_dim, "text_dim");
+color!(text_faint, "text_faint");
 
 // —— 通知横幅 ——
-color!(banner_bg, 0xF22C2C34, 0xF7FFFFFF);
-color!(banner_border, 0x30FFFFFF, 0x30000000);
-color!(banner_title, 0xFFFFFFFF, 0xFF1E2027);
-color!(banner_body, 0xFFE2E2EA, 0xFF3A3D47);
-color!(banner_footer, 0xFF9C9CAA, 0xFF6E7280);
-color!(banner_close, 0xFFA8A8B6, 0xFF8A8E99);
+color!(banner_bg, "banner_bg");
+color!(banner_border, "banner_border");
+color!(banner_title, "banner_title");
+color!(banner_body, "banner_body");
+color!(banner_footer, "banner_footer");
+color!(banner_cta_bg, "banner_cta_bg");
+color!(banner_cta_border, "banner_cta_border");
+color!(banner_cta_text, "banner_cta_text");
+color!(banner_cta_hover_bg, "banner_cta_hover_bg");
+color!(banner_icon_tile, "banner_icon_tile");
+color!(banner_close, "banner_close");
+color!(banner_close_hover, "banner_close_hover");
+color!(float_shadow_far, "float_shadow_far");
+color!(float_shadow_near, "float_shadow_near");
 
 // —— 剪贴板面板 ——
-color!(clip_faint, 0xFF8A8A94, 0xFF7A7D88);
-color!(clip_accent, 0xFF6FA8DC, 0xFF3675B8);
-color!(clip_row_bg, 0x14FFFFFF, 0x14000000);
-color!(clip_selected_bg, 0xFF24354B, 0xFFD6E4F3);
-color!(clip_divider, 0x2EFFFFFF, 0x2E000000);
-color!(clip_pin, 0xFFC89B4A, 0xFFB8862B);
-color!(clip_chip, 0xFF30333C, 0xFFD8DBE4);
-color!(clip_chip_text, 0xFFFFFFFF, 0xFF24262E);
-color!(clip_translate_bg, 0xFF2E4D6E, 0xFFC9DCF0);
-color!(clip_translate_plain, 0x22FFFFFF, 0x22000000);
+color!(clip_faint, "clip_faint");
+color!(clip_accent, "clip_accent");
+color!(clip_row_bg, "clip_row_bg");
+color!(clip_selected_bg, "clip_selected_bg");
+color!(clip_divider, "clip_divider");
+color!(clip_pin, "clip_pin");
+color!(clip_chip, "clip_chip");
+color!(clip_chip_text, "clip_chip_text");
+color!(clip_translate_bg, "clip_translate_bg");
+color!(clip_translate_plain, "clip_translate_plain");
 
 // —— 弹出菜单 ——
-color!(popup_panel, 0xF524242A, 0xF7F8FA);
-color!(popup_border, 0x30FFFFFF, 0x30000000);
-color!(popup_hover, 0x2EFFFFFF, 0x1E000000);
+color!(popup_panel, "popup_panel");
+color!(popup_border, "popup_border");
+color!(popup_hover, "popup_hover");
 
 // —— 开始菜单 ——
-color!(menu_panel_top, 0xFF23232B, 0xFFF7F8FA);
-color!(menu_panel_bottom, 0xFF16161B, 0xFFECEEF2);
-color!(menu_border, 0x28FFFFFF, 0x28000000);
-color!(menu_hairline, 0x1CFFFFFF, 0x1C000000);
-color!(menu_card, 0x14FFFFFF, 0x14000000);
-color!(menu_card_hover, 0x24FFFFFF, 0x20000000);
-color!(menu_cell_hover, 0x185B9DFF, 0x224C8AE6);
-color!(menu_dim, 0xFFB4B4BE, 0xFF555863);
-color!(menu_faint, 0xFF7E7E8A, 0xFF727580);
-color!(menu_accent, 0xFF5B9DFF, 0xFF2B7AE6);
-color!(menu_accent_soft, 0x305B9DFF, 0x302B7AE6);
-color!(menu_accent_text, 0xFFDCEAFF, 0xFF1B4E9C);
-color!(menu_hover_soft, 0x14FFFFFF, 0x14000000);
-color!(menu_hover_line, 0x66FFFFFF, 0x66000000);
+color!(menu_panel_top, "menu_panel_top");
+color!(menu_panel_bottom, "menu_panel_bottom");
+color!(menu_border, "menu_border");
+color!(menu_hairline, "menu_hairline");
+color!(menu_card, "menu_card");
+color!(menu_card_hover, "menu_card_hover");
+color!(menu_cell_hover, "menu_cell_hover");
+color!(menu_dim, "menu_dim");
+color!(menu_faint, "menu_faint");
+color!(menu_accent, "menu_accent");
+color!(menu_accent_soft, "menu_accent_soft");
+color!(menu_accent_text, "menu_accent_text");
+color!(menu_hover_soft, "menu_hover_soft");
+color!(menu_hover_line, "menu_hover_line");
 
 // —— 天气展开面板 ——
-color!(wx_card_bg, 0x14FFFFFF, 0x14000000);
-color!(wx_chart_bg, 0x10FFFFFF, 0x10000000);
-color!(wx_grid, 0x18FFFFFF, 0x18000000);
-color!(wx_area, 0x26F5D08A, 0x30C79A52);
-color!(wx_bar, 0x3D6FA8DC, 0x4A5B9DFF);
-color!(wx_text_faint, 0xFFA2A2AC, 0xFF747783);
-color!(wx_accent, 0xFFF5D08A, 0xFFB08327);
-color!(wx_error, 0xFFFF9E91, 0xFFC0392B);
-color!(wx_band_bg, 0x1EFFFFFF, 0x1E000000);
-color!(wx_bang, 0xFFFFFFFF, 0xFF262832);
+color!(wx_card_bg, "wx_card_bg");
+color!(wx_chart_bg, "wx_chart_bg");
+color!(wx_grid, "wx_grid");
+color!(wx_area, "wx_area");
+color!(wx_bar, "wx_bar");
+color!(wx_text_faint, "wx_text_faint");
+color!(wx_accent, "wx_accent");
+color!(wx_error, "wx_error");
+color!(wx_band_bg, "wx_band_bg");
+color!(wx_bang, "wx_bang");
 
 // —— 玻璃主题底材 ——
-color!(glass_fill_top, 0xDE2C2E35, 0xE9F3F6F9);
-color!(glass_fill_bottom, 0xD927292F, 0xE3EBF0F4);
-color!(glass_edge, 0x2AFFFFFF, 0x32000000);
-color!(glass_top_edge, 0x5CFFFFFF, 0x6EFFFFFF);
-color!(glass_sheen_top, 0x0CFFFFFF, 0x14FFFFFF);
-color!(glass_tile, 0xE63A3D46, 0xF0E1E5EC);
-color!(glass_tile_hover, 0xF2505460, 0xF6D2D9E4);
+color!(glass_fill_top, "glass_fill_top");
+color!(glass_fill_bottom, "glass_fill_bottom");
+color!(glass_edge, "glass_edge");
+color!(glass_top_edge, "glass_top_edge");
+color!(glass_sheen_top, "glass_sheen_top");
+color!(glass_tile, "glass_tile");
+color!(glass_tile_hover, "glass_tile_hover");
 
 #[cfg(test)]
 mod tests {
@@ -118,6 +132,18 @@ mod tests {
         assert_ne!(text(), dark_text);
         // 浅色模式下底比字亮，保持可读的对比关系。
         assert!(panel() > text());
+        set_light(false);
+    }
+
+    #[test]
+    fn no_palette_color_falls_back_to_magenta() {
+        // 每个映射都必须命中令牌，洋红兜底只应在开发期暴露拼写错误。
+        for light in [false, true] {
+            set_light(light);
+            assert_ne!(panel(), 0xFFFF00FF);
+            assert_ne!(menu_accent(), 0xFFFF00FF);
+            assert_ne!(glass_tile(), 0xFFFF00FF);
+        }
         set_light(false);
     }
 }

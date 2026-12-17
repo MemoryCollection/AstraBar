@@ -17,38 +17,60 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::UI::WindowsAndMessaging::{
     KillTimer, SetTimer, ShowWindow, HTCLIENT, HTTRANSPARENT, SW_HIDE, SW_SHOWNOACTIVATE,
-    WM_LBUTTONDOWN, WM_NCHITTEST, WM_TIMER,
+    WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_NCHITTEST, WM_TIMER,
 };
 
 use crate::render::{ease_out_cubic, phase_progress, Canvas, Fonts};
 use crate::win32_overlay::{place_overlay, Monitor};
 
+/// 系统常量在 crate 根是私有的，这里按同一数值本地定义，避免跨模块可见性问题。
+const WM_MOUSELEAVE: u32 = 0x02A3;
+
 // 96 DPI 设计值，运行时乘 scale。所有尺寸都走这里，不写死物理像素。
 // 卡片比首版放大：右下角通知阅读距离远，字号与卡片一起放大才协调。
-const DESIGN_CARD_W: f32 = 420.0;
-/// 卡片最小高度（正文 0~2 行）；正文更多行时按行高递增。
-const DESIGN_CARD_H: f32 = 116.0;
-/// 正文区顶部、行高、页脚高度（96 DPI 设计值）。
-const DESIGN_BODY_TOP: f32 = 42.0;
-const DESIGN_BODY_LINE: f32 = 20.0;
-const DESIGN_FOOTER_H: f32 = 25.0;
+/// 卡片改宽扁贴近参考图（约 3.8:1）：480×107 单行基准，比原先 420×98 更舒展。
+const DESIGN_CARD_W: f32 = 480.0;
+/// 单行正文时的卡片高度基准（仅用于画布按最坏情况预分配）；
+/// 实际高度由 BODY_TOP + N*LINE + FOOTER_GAP + FOOTER_H + PAD 逐段相加得出。
+/// N=1 时 = 46 + 19 + 8 + 18 + 18 = 109。
+const DESIGN_CARD_H: f32 = 109.0;
+/// 标题单行绘制区；超出宽度由 fit_title 截断补省略号，绝不允许折行压正文。
+const DESIGN_TITLE_TOP: f32 = 16.0;
+const DESIGN_TITLE_H: f32 = 26.0;
+/// 正文区顶部、行高、页脚（96 DPI 设计值）。
+/// 行高 19 配 13px 正文；标题 17bold 拉开层级。
+const DESIGN_BODY_TOP: f32 = 46.0;
+const DESIGN_BODY_LINE: f32 = 19.0;
+/// 正文末行到「来自：xxx」页脚的间距，以及页脚绘制高度。
+const DESIGN_FOOTER_GAP: f32 = 8.0;
+const DESIGN_FOOTER_H: f32 = 18.0;
+/// 右侧胶囊按钮「查看详情」与关闭 × 的尺寸与间距。
+const DESIGN_CTA_W: f32 = 84.0;
+const DESIGN_CTA_H: f32 = 32.0;
+const DESIGN_CTA_GAP: f32 = 8.0;
 /// 单条通知最多展示的正文行数；超出截断，避免横幅吃掉整屏。
 const MAX_BODY_ROWS: usize = 5;
 const DESIGN_CARD_GAP: f32 = 12.0;
-const DESIGN_RADIUS: f32 = 16.0;
-const DESIGN_PAD: f32 = 16.0;
-const DESIGN_ICON: f32 = 52.0;
+/// 参考图圆角更大：浮层用 28，贴合通知卡片的柔和感；仍是单一常量，不散落裸数字。
+const DESIGN_RADIUS: f32 = 28.0;
+/// 白色图标底板圆角：比卡片小一档，参考图约 14。
+const DESIGN_ICON_RADIUS: f32 = 14.0;
+const DESIGN_PAD: f32 = 18.0;
+const DESIGN_ICON: f32 = 56.0;
 const DESIGN_CLOSE: f32 = 24.0;
+/// 浮层投影外扩空间：左右按此留白、底部多留一倍容纳向下偏移的阴影。
+const DESIGN_SHADOW_PAD: f32 = 12.0;
 const DESIGN_RIGHT_MARGIN: f32 = 16.0;
 /// 底部留白要避开 Dock（dock 64 + 8 间距），否则横幅压在 Dock 上。
 const DESIGN_BOTTOM_MARGIN: f32 = 88.0;
 /// 画布一次分配满这个条数，开合/增减不重建 DIB。
 const MAX_STACK: usize = 4;
 
-const SLIDE_IN: Duration = Duration::from_millis(260);
+// 动效时长对齐 motion 令牌：面板进入 180ms、退出 120ms。
+const SLIDE_IN: Duration = Duration::from_millis(180);
 const HOLD: Duration = Duration::from_secs(6);
-const SLIDE_OUT: Duration = Duration::from_millis(260);
-const DISMISS_OUT: Duration = Duration::from_millis(180);
+const SLIDE_OUT: Duration = Duration::from_millis(120);
+const DISMISS_OUT: Duration = Duration::from_millis(120);
 
 // 卡片配色（ARGB）：参考图的深色面板。
 fn CARD_BG() -> u32 { crate::palette::banner_bg() }
@@ -56,7 +78,15 @@ fn CARD_BORDER() -> u32 { crate::palette::banner_border() }
 fn TITLE_COLOR() -> u32 { crate::palette::banner_title() }
 fn BODY_COLOR() -> u32 { crate::palette::banner_body() }
 fn FOOTER_COLOR() -> u32 { crate::palette::banner_footer() }
+fn ICON_TILE() -> u32 { crate::palette::banner_icon_tile() }
+fn CTA_BG() -> u32 { crate::palette::banner_cta_bg() }
+fn CTA_BORDER() -> u32 { crate::palette::banner_cta_border() }
+fn CTA_TEXT() -> u32 { crate::palette::banner_cta_text() }
+fn CTA_HOVER_BG() -> u32 { crate::palette::banner_cta_hover_bg() }
 fn CLOSE_COLOR() -> u32 { crate::palette::banner_close() }
+fn CLOSE_HOVER_COLOR() -> u32 { crate::palette::banner_close_hover() }
+fn SHADOW_FAR() -> u32 { crate::palette::float_shadow_far() }
+fn SHADOW_NEAR() -> u32 { crate::palette::float_shadow_near() }
 
 // ---- split modules ----
 mod draw;

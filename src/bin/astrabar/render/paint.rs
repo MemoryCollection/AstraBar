@@ -294,6 +294,64 @@ pub fn rounded_outline(
     });
 }
 
+/// 浮层卡片：柔和外投影 + 圆角底材 + 完整一圈细描边，供通知横幅等浮层复用。
+/// 与 `glass_icon_tile` 的区别：投影更外扩、向下偏移更多（对齐 CSS
+/// `--ab-elev-float`），且描边是闭合的一圈，不是只画上下两条。
+/// 三层都用 `mark_dirty` 累加脏区，不碰 `set_dirty`，避免覆盖前面已落的墨。
+/// 调用方须在画布四周留出阴影空间（横幅用 DESIGN_SHADOW_PAD）。
+#[allow(clippy::too_many_arguments)]
+pub fn float_card(
+    canvas: &Canvas,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    radius: f32,
+    scale: f32,
+    shadow_far: u32,
+    shadow_near: u32,
+    bg: u32,
+    border: u32,
+) {
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let p = scale.max(1.0);
+
+    // 投影包络先并进脏区：左右外扩 3p、底部因向下偏移再多留 2p。
+    canvas.mark_dirty(x - p * 3.0 - 2.0, y - 2.0, w + p * 6.0 + 4.0, h + p * 9.0 + 4.0);
+    // 外层散得开、向下偏移大；内层贴着底材。两层叠出柔和的悬浮感。
+    pool::with_path(|path| {
+        rounded_path(path, x - p * 3.0, y + p * 2.0, w + p * 6.0, h + p * 6.0, radius + p * 3.0);
+        pool::with_brush(shadow_far, |brush| unsafe {
+            let _ = GdipFillPath(canvas.graphics, brush, path);
+        });
+    });
+    pool::with_path(|path| {
+        rounded_path(path, x - p * 1.5, y + p, w + p * 3.0, h + p * 3.0, radius + p * 1.5);
+        pool::with_brush(shadow_near, |brush| unsafe {
+            let _ = GdipFillPath(canvas.graphics, brush, path);
+        });
+    });
+
+    // 底材
+    canvas.mark_dirty(x - 2.0, y - 2.0, w + 4.0, h + 4.0);
+    pool::with_path(|path| {
+        rounded_path(path, x, y, w, h, radius);
+        pool::with_brush(bg, |brush| unsafe {
+            let _ = GdipFillPath(canvas.graphics, brush, path);
+        });
+    });
+
+    // 完整一圈描边：线宽 1px、路径内收半格压在边缘，圆角处不裂。
+    pool::with_path(|path| {
+        rounded_path(path, x + 0.5, y + 0.5, w - 1.0, h - 1.0, radius);
+        pool::with_pen(border, 1.0, |pen| unsafe {
+            let _ = GdipDrawPath(canvas.graphics, pen, path);
+        });
+    });
+}
+
 /// 圆头圆角的折线：开始菜单的折叠箭头用它，比两段独立线段少一个拐角豁口。
 pub fn polyline(canvas: &Canvas, points: &[(f32, f32)], color: u32, width: f32) {
     if points.len() < 2 {
