@@ -7,6 +7,7 @@
 
 mod app_icons;
 mod apps;
+mod auto_brightness;
 mod banner;
 mod calendar_launch;
 mod clipboard;
@@ -16,6 +17,7 @@ mod mouse_wheel_hook;
 mod popup_menu;
 mod quick_panel_spawn;
 mod render;
+mod scheduler;
 mod settings;
 mod settings_spawn;
 mod start_menu;
@@ -29,7 +31,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use astrabar::core::config::{set_tray_icon_size, tray_icon_size, MailAccount};
 use astrabar::core::mail::{

@@ -106,6 +106,11 @@ pub fn load_dock_dedupe_tray_windows() -> bool {
     load_bool("dock_dedupe_tray_windows", false)
 }
 
+/// 自动亮度：默认开启，按 9:00–19:00 的时间曲线调节内屏亮度。
+pub fn load_auto_brightness() -> bool {
+    load_bool("auto_brightness", true)
+}
+
 /// 主程序界面跟随系统 DPI：默认关闭，即 Dock / 胶囊保持当前尺寸，
 /// 不随 Windows 显示缩放变化。与设置窗口自身的 settings_follow_system_dpi 是两个独立开关。
 pub fn load_main_follow_system_dpi() -> bool {

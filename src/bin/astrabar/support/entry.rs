@@ -168,18 +168,97 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui_theme: settings::load_ui_theme(),
     };
 
-    let weather_tx = tx.clone();
-    let notice_tx = tx.clone();
-    weather::spawn_fetcher(
-        move |snapshot| {
-            let _ = weather_tx.send(UiEvent::Weather(snapshot));
-        },
-        move |notice| {
-            let _ = notice_tx.send(UiEvent::Notice(notice));
-        },
-    )?;
+    // 主进程所有低频周期任务统一注册到调度器；高频 UI 动画仍走 Win32 定时器。
+    let mut scheduler = scheduler::Scheduler::new();
 
-    // 日历：启动时后台同步一次飞书日程/任务写缓存，不阻塞启动；提醒由主循环定时读缓存判定。
+    let config_tx = tx.clone();
+    scheduler.register(
+        "config",
+        Duration::from_secs(2),
+        Duration::from_secs(2),
+        move || {
+            let _ = config_tx.send(UiEvent::ConfigTick);
+        },
+    );
+
+    let calendar_tx = tx.clone();
+    scheduler.register(
+        "calendar",
+        Duration::from_secs(30),
+        Duration::from_secs(30),
+        move || {
+            let config = astrabar::core::calendar::store::load_config();
+            if !config.enabled {
+                return;
+            }
+            let mut cache = astrabar::core::calendar::store::load_cache();
+            let due = astrabar::core::calendar::due_notices(&cache, &config);
+            for notice in due {
+                let banner_notice = banner::Notice::new(
+                    notice.id.clone(),
+                    banner::NoticeIcon::Info,
+                    0xFF4C8DFF,
+                    "日程提醒",
+                )
+                .line(notice.title)
+                .line(notice.body)
+                .source("日历应用")
+                .action(banner::NoticeAction::Calendar);
+                if calendar_tx.send(UiEvent::Notice(banner_notice)).is_err() {
+                    return;
+                }
+                astrabar::core::calendar::mark_notified(&mut cache, notice.id);
+            }
+        },
+    );
+
+    let weather_rt = weather::new_runtime();
+    let wifi_rt = weather_rt.clone();
+    let wifi_tx = tx.clone();
+    scheduler.register(
+        "weather-wifi",
+        Duration::from_secs(15),
+        Duration::from_secs(15),
+        move || {
+            if weather::check_wifi(&wifi_rt) {
+                let _ = wifi_tx.send(UiEvent::WeatherWake);
+            }
+        },
+    );
+    let fetch_rt = weather_rt.clone();
+    let fetch_emit = tx.clone();
+    let fetch_notice = tx.clone();
+    scheduler.register(
+        "weather-fetch",
+        Duration::from_secs(600),
+        Duration::ZERO,
+        move || {
+            weather::fetch_once(
+                &fetch_rt,
+                |snapshot| {
+                    let _ = fetch_emit.send(UiEvent::Weather(snapshot));
+                },
+                |notice| {
+                    let _ = fetch_notice.send(UiEvent::Notice(notice));
+                },
+            );
+        },
+    );
+
+    let brightness_runner = Arc::new(Mutex::new(auto_brightness::Runner::new()));
+    scheduler.register(
+        "auto-brightness",
+        auto_brightness::TICK_INTERVAL,
+        auto_brightness::TICK_INTERVAL,
+        move || {
+            if let Ok(mut runner) = brightness_runner.lock() {
+                runner.tick();
+            }
+        },
+    );
+    scheduler.start();
+
+    // 日历：启动时后台同步一次飞书日程/任务写缓存，不阻塞启动；到期提醒由调度器判定。
     if astrabar::core::calendar::store::load_config().enabled {
         std::thread::spawn(|| {
             let cache = astrabar::core::calendar::sync_once();
@@ -364,9 +443,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         settings_stamp: file_stamp(&config_path_for("settings.json")),
         dock_stamp: file_stamp(&dock_config::DockConfig::path()),
         weather_stamp: file_stamp(&weather::config_path()),
-        last_config_check: Instant::now(),
-        // 延后 30 秒首次检查：给启动同步线程留出拉取时间。
-        last_calendar_check: Instant::now(),
+        scheduler,
         last_generation,
         last_clock_secs: now.timestamp(),
     };
@@ -388,6 +465,13 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
             DispatchMessageW(&msg);
         }
     }
+
+    // 先停调度器，避免退出收尾时还有任务往 UI channel 投递或改亮度。
+    APP.with(|cell| {
+        if let Some(app) = cell.borrow_mut().as_mut() {
+            app.scheduler.stop();
+        }
+    });
 
     unsafe { unregister_hotkeys(capsule_hwnd) };
 

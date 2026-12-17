@@ -9,6 +9,7 @@ pub fn view() -> Element {
     let mut st = use_context::<Signal<SettingsState>>();
     let s = st.read();
     let winkey = s.general.takeover_win_key;
+    let auto_brightness = s.general.auto_brightness;
     let weather = s.modules.weather;
     let mail = s.modules.mail;
     let dpi = s.general.settings_follow_system_dpi;
@@ -22,6 +23,8 @@ pub fn view() -> Element {
         {section("系统", rsx! {
             {toggle("接管 Win 键", "单独按 Win 打开开始菜单，组合键照常", winkey,
                 move |_| { let mut s = st.write(); s.general.takeover_win_key = !s.general.takeover_win_key; })}
+            {toggle("自动亮度", "9:00–19:00 按时间曲线调节内屏亮度，最低 75%；手动改过亮度后暂停 30 分钟。点「应用」生效", auto_brightness,
+                move |_| { let mut s = st.write(); s.general.auto_brightness = !s.general.auto_brightness; })}
         })}
         {section("明暗主题", rsx! {
             {hint("作用于所有窗口：顶部胶囊、Dock、开始菜单、通知与各个子窗口。跟随系统会随 Windows 主题自动切换。点「应用」保存，约 2 秒后生效。")}

@@ -32,39 +32,6 @@ impl AppState {
             }
         }
 
-        // 日历到期提醒：每 30 秒读一次缓存，到点的日程弹一次横幅（按 id+日期去重）。
-        if self.last_calendar_check.elapsed() >= std::time::Duration::from_secs(30) {
-            self.last_calendar_check = Instant::now();
-            let config = astrabar::core::calendar::store::load_config();
-            if config.enabled {
-                let mut cache = astrabar::core::calendar::store::load_cache();
-                let due = astrabar::core::calendar::due_notices(&cache, &config);
-                for notice in due {
-                    let banner_notice = banner::Notice::new(
-                        notice.id.clone(),
-                        banner::NoticeIcon::Info,
-                        0xFF4C8DFF,
-                        "日程提醒",
-                    )
-                    .line(notice.title)
-                    .line(notice.body)
-                    .source("日历应用")
-                    .action(banner::NoticeAction::Calendar);
-                    if self.banner.push(banner_notice) {
-                        let _ = unsafe {
-                            SetTimer(
-                                Some(self.banner_hwnd),
-                                banner::BANNER_TIMER_ID,
-                                ANIM_MS,
-                                None,
-                            )
-                        };
-                    }
-                    astrabar::core::calendar::mark_notified(&mut cache, notice.id);
-                }
-            }
-        }
-
         // 剪贴板序号变化才读内容；应用内复制有抑制标记，不会重复进历史。
         let clipboard_changed = {
             if let Ok(mut history) = self.shared.clipboard.lock() {
@@ -120,6 +87,12 @@ impl AppState {
                     }
                     changed = true;
                 }
+                UiEvent::ConfigTick => {
+                    changed |= self.reload_config();
+                }
+                UiEvent::WeatherWake => {
+                    self.scheduler.wake("weather-fetch");
+                }
                 UiEvent::DockConfig => {
                     self.apply_dock_cfg();
                     changed = true;
@@ -140,9 +113,97 @@ impl AppState {
             }
         }
 
-        // 模块与账号配置每 2 秒查一次修改时间：设置页（或手工编辑 data/*.json）保存后即时生效。
-        if self.last_config_check.elapsed() >= std::time::Duration::from_secs(2) {
-            self.last_config_check = Instant::now();
+        // 明暗每次 tick 都解析：system 模式下系统主题切换不会改 settings.json 的戳，
+        // 放在上面的 stamp 分支里就检测不到。只有实际明暗变了才切调色板并触发重绘。
+        let light = settings::load_color_mode().is_light();
+        if light != palette::is_light() {
+            palette::set_light(light);
+            changed = true;
+        }
+
+        // 托盘图标表每 tick 都查 generation（开销是一次锁读）：微信闪烁的亮/灭
+        // 相位只有几百毫秒，200ms 采样是刻意选择，不能跟着窗口扫描一起降频。
+        // 先刷托盘再取 tray_pids：托盘刚出现时运行图标不会先闪一帧再消失。
+        let generation = self.icon_table.generation();
+        if generation != self.last_generation {
+            self.last_generation = generation;
+            let fresh = apps_from_table(&self.icon_table, &self.dock_cfg);
+            let previous = std::mem::take(&mut self.shared.tray);
+            let mut merged = merge_apps(previous, fresh);
+            let request = tray_icon_size();
+            for app in merged.iter_mut() {
+                app.refresh_icon(request);
+            }
+            self.shared.tray = merged;
+            *self.tray_list.lock().unwrap_or_else(|e| e.into_inner()) =
+                tray_list_from_table(&self.icon_table, &self.dock_cfg);
+            dock_config::write_tray_snapshot(&tray_list_from_table(&self.icon_table, &self.dock_cfg));
+            changed = true;
+        }
+
+        // 微信快照头像重新备份/切换后文件变了：托盘格按签名换图标。
+        // 托盘 generation 不一定变（同一个微信还在跑），所以这里每 tick 轻查一次：
+        // 只对 exe 是微信的格子做进程校验 + 头像时间戳比对，其余格直接跳过。
+        let request = tray_icon_size();
+        for app in &mut self.shared.tray {
+            // exe 是微信的格子必查；exe 缺失但知道 pid 的也查一次（签名里会复核是不是微信）。
+            let candidate = wechat_icons::is_wechat_exe(std::path::Path::new(&app.exe))
+                || (app.pid != 0 && app.exe.is_empty());
+            if candidate && app.icon_sig != wechat_icons::signature(app.pid, &app.exe) {
+                if std::env::var_os("ASTRABAR_DEBUG_TRAY").is_some() {
+                    eprintln!("[wechat-icon] {}", wechat_icons::debug_line(app.pid, &app.exe));
+                }
+                app.refresh_icon(request);
+                changed = true;
+            }
+        }
+
+        // 运行中的程序（事件驱动）：窗口显示/销毁/前台变化由 win_event_hook
+        // 置脏并投递 WM_APP_REFRESH 立即触发；钩子漏掉的变化靠 ≥1s 兜底全扫补齐。
+        // 静止期 EnumWindows（~2.5ms）从每 200ms 一次降到每秒一次。
+        // 前台变化另有轻量分支：不做 EnumWindows，只刷指示点（语义与原 200ms 一致，
+        // 事件路径比轮询还快一个 tick）。
+        let scan_windows = win_event_hook::take_windows_dirty()
+            || self
+                .last_windows_scan
+                .map(|t| t.elapsed() >= std::time::Duration::from_secs(1))
+                .unwrap_or(true);
+        let foreground_dirty = win_event_hook::take_foreground_dirty();
+        if scan_windows {
+            self.last_windows_scan = Some(Instant::now());
+            let tray_pids = if self.dock_dedupe {
+                tray_occupied_pids(&self.shared.tray)
+            } else {
+                HashSet::new()
+            };
+            if apps::refresh_windows(&mut self.shared.windows, &self.dock_cfg.pinned, &tray_pids) {
+                changed = true;
+            }
+        } else if foreground_dirty {
+            // 前台变了但窗口集合没变：就地刷 active 标志，省一次全扫。
+            let foreground = unsafe { GetForegroundWindow() };
+            for app in &mut self.shared.windows {
+                let is_foreground = app.hwnds.iter().any(|h| *h == foreground);
+                if app.active != is_foreground {
+                    app.active = is_foreground;
+                    changed = true;
+                }
+            }
+        }
+        let resized = {
+            let Self { capsule, shared, .. } = self;
+            capsule.refresh_collapsed_width(shared)
+        };
+        let focus_collapsed = self.capsule.check_focus_loss();
+        if focus_collapsed {
+            let _ = unsafe { SetTimer(Some(self.capsule.hwnd), TIMER_ANIM, ANIM_MS, None) };
+        }
+        changed || resized || focus_collapsed
+    }
+
+    /// settings.json / modules.json 等文件戳变化后重放配置，由统一调度器每 2 秒触发。
+    pub fn reload_config(&mut self) -> bool {
+        let mut changed = false;
 
             let module_path = config_path_for("modules.json");
             let stamp = file_stamp(&module_path);
@@ -174,7 +235,7 @@ impl AppState {
             let stamp = file_stamp(&weather_path);
             if stamp != self.weather_stamp {
                 self.weather_stamp = stamp;
-                weather::request_reload();
+                self.scheduler.wake("weather-fetch");
             }
 
             let settings_path = config_path_for("settings.json");
@@ -290,93 +351,6 @@ impl AppState {
                 }
                 changed = true;
             }
-        }
-
-        // 明暗每次 tick 都解析：system 模式下系统主题切换不会改 settings.json 的戳，
-        // 放在上面的 stamp 分支里就检测不到。只有实际明暗变了才切调色板并触发重绘。
-        let light = settings::load_color_mode().is_light();
-        if light != palette::is_light() {
-            palette::set_light(light);
-            changed = true;
-        }
-
-        // 托盘图标表每 tick 都查 generation（开销是一次锁读）：微信闪烁的亮/灭
-        // 相位只有几百毫秒，200ms 采样是刻意选择，不能跟着窗口扫描一起降频。
-        // 先刷托盘再取 tray_pids：托盘刚出现时运行图标不会先闪一帧再消失。
-        let generation = self.icon_table.generation();
-        if generation != self.last_generation {
-            self.last_generation = generation;
-            let fresh = apps_from_table(&self.icon_table, &self.dock_cfg);
-            let previous = std::mem::take(&mut self.shared.tray);
-            let mut merged = merge_apps(previous, fresh);
-            let request = tray_icon_size();
-            for app in merged.iter_mut() {
-                app.refresh_icon(request);
-            }
-            self.shared.tray = merged;
-            *self.tray_list.lock().unwrap_or_else(|e| e.into_inner()) =
-                tray_list_from_table(&self.icon_table, &self.dock_cfg);
-            dock_config::write_tray_snapshot(&tray_list_from_table(&self.icon_table, &self.dock_cfg));
-            changed = true;
-        }
-
-        // 微信快照头像重新备份/切换后文件变了：托盘格按签名换图标。
-        // 托盘 generation 不一定变（同一个微信还在跑），所以这里每 tick 轻查一次：
-        // 只对 exe 是微信的格子做进程校验 + 头像时间戳比对，其余格直接跳过。
-        let request = tray_icon_size();
-        for app in &mut self.shared.tray {
-            // exe 是微信的格子必查；exe 缺失但知道 pid 的也查一次（签名里会复核是不是微信）。
-            let candidate = wechat_icons::is_wechat_exe(std::path::Path::new(&app.exe))
-                || (app.pid != 0 && app.exe.is_empty());
-            if candidate && app.icon_sig != wechat_icons::signature(app.pid, &app.exe) {
-                if std::env::var_os("ASTRABAR_DEBUG_TRAY").is_some() {
-                    eprintln!("[wechat-icon] {}", wechat_icons::debug_line(app.pid, &app.exe));
-                }
-                app.refresh_icon(request);
-                changed = true;
-            }
-        }
-
-        // 运行中的程序（事件驱动）：窗口显示/销毁/前台变化由 win_event_hook
-        // 置脏并投递 WM_APP_REFRESH 立即触发；钩子漏掉的变化靠 ≥1s 兜底全扫补齐。
-        // 静止期 EnumWindows（~2.5ms）从每 200ms 一次降到每秒一次。
-        // 前台变化另有轻量分支：不做 EnumWindows，只刷指示点（语义与原 200ms 一致，
-        // 事件路径比轮询还快一个 tick）。
-        let scan_windows = win_event_hook::take_windows_dirty()
-            || self
-                .last_windows_scan
-                .map(|t| t.elapsed() >= std::time::Duration::from_secs(1))
-                .unwrap_or(true);
-        let foreground_dirty = win_event_hook::take_foreground_dirty();
-        if scan_windows {
-            self.last_windows_scan = Some(Instant::now());
-            let tray_pids = if self.dock_dedupe {
-                tray_occupied_pids(&self.shared.tray)
-            } else {
-                HashSet::new()
-            };
-            if apps::refresh_windows(&mut self.shared.windows, &self.dock_cfg.pinned, &tray_pids) {
-                changed = true;
-            }
-        } else if foreground_dirty {
-            // 前台变了但窗口集合没变：就地刷 active 标志，省一次全扫。
-            let foreground = unsafe { GetForegroundWindow() };
-            for app in &mut self.shared.windows {
-                let is_foreground = app.hwnds.iter().any(|h| *h == foreground);
-                if app.active != is_foreground {
-                    app.active = is_foreground;
-                    changed = true;
-                }
-            }
-        }
-        let resized = {
-            let Self { capsule, shared, .. } = self;
-            capsule.refresh_collapsed_width(shared)
-        };
-        let focus_collapsed = self.capsule.check_focus_loss();
-        if focus_collapsed {
-            let _ = unsafe { SetTimer(Some(self.capsule.hwnd), TIMER_ANIM, ANIM_MS, None) };
-        }
-        changed || resized || focus_collapsed
+        changed
     }
 }

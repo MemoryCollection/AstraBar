@@ -164,8 +164,12 @@ color!(morphism_tile_hover, "morphism_tile_hover");
 mod tests {
     use super::*;
 
+    // 明暗是进程级状态：两个测试并行跑会互相改写标志，必须串行。
+    static PALETTE_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn switching_changes_semantic_colors() {
+        let _guard = PALETTE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         set_light(false);
         let dark = panel();
         let dark_text = text();
@@ -179,6 +183,7 @@ mod tests {
 
     #[test]
     fn no_palette_color_falls_back_to_magenta() {
+        let _guard = PALETTE_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         // 每个映射都必须命中令牌，洋红兜底只应在开发期暴露拼写错误。
         for light in [false, true] {
             set_light(light);

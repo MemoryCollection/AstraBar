@@ -242,6 +242,10 @@ pub enum UiEvent {
     Notice(banner::Notice),
     /// Dock 配置已变更（托盘顺序/隐藏、固定程序），立即重新应用。
     DockConfig,
+    /// 统一调度器到点：由 UI 线程执行 settings.json 等配置的热加载。
+    ConfigTick,
+    /// WiFi→定位绑定命中，让调度器提前跑一次天气取数。
+    WeatherWake,
     /// 百度翻译后台结果：key 用来认领是当前邮件还是当前剪贴板条目。
     Translate(String, Result<String, String>),
 }

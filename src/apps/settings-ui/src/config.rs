@@ -70,6 +70,8 @@ pub struct GeneralSettings {
     pub hover_mode: String,
     pub takeover_win_key: bool,
     pub dock_dedupe_tray_windows: bool,
+    /// 自动亮度：9:00–19:00 按时间曲线调内屏亮度，默认开启。
+    pub auto_brightness: bool,
     /// 微信快照：数据目录（xwechat_files）与安装目录，只存本机。
     pub wechat_data_dir: String,
     pub wechat_install_dir: String,
@@ -94,6 +96,7 @@ impl Default for GeneralSettings {
             hover_mode: "orbit".into(),
             takeover_win_key: true,
             dock_dedupe_tray_windows: false,
+            auto_brightness: true,
             wechat_data_dir: String::new(),
             wechat_install_dir: String::new(),
         }
@@ -128,6 +131,7 @@ impl GeneralSettings {
             hover_mode: get_str("tray_hover_mode", "orbit"),
             takeover_win_key: get_bool("takeover_win_key", true),
             dock_dedupe_tray_windows: get_bool("dock_dedupe_tray_windows", false),
+            auto_brightness: get_bool("auto_brightness", true),
             wechat_data_dir: get_str("wechat_data_dir", ""),
             wechat_install_dir: get_str("wechat_install_dir", ""),
         }
@@ -153,6 +157,7 @@ impl GeneralSettings {
                 "tray_hover_mode": self.hover_mode,
                 "takeover_win_key": self.takeover_win_key,
                 "dock_dedupe_tray_windows": self.dock_dedupe_tray_windows,
+                "auto_brightness": self.auto_brightness,
                 "wechat_data_dir": self.wechat_data_dir,
                 "wechat_install_dir": self.wechat_install_dir,
             }),
@@ -367,6 +372,7 @@ mod tests {
         assert_eq!(g.hover_mode, "orbit");
         assert!(g.takeover_win_key);
         assert!(!g.dock_dedupe_tray_windows);
+        assert!(g.auto_brightness);
     }
 
     #[test]

@@ -6,7 +6,7 @@
 //!   - WeatherSnapshot::capsule_text()          胶囊一行展示文案
 //!   - WeatherSnapshot::has_data()              是否拿到过实况（决定署名是否显示）
 //!   - config_path()                            配置文件落点（exe 同目录优先，开发期回退源码根）
-//!   - spawn_fetcher(tx)                        后台线程：每 10 分钟取实况 + 逐时 + 三天预报
+//!   - fetch_once(rt, emit, emit_notice)        调度器每 10 分钟取实况 + 逐时 + 三天预报
 //!   - expanded_height(scale) -> i32            胶囊展开区物理高度
 //!   - draw_expanded(...)                       实况头 + 逐时温度曲线 + 三日全字段表格
 //! @depends    astrabar::core::weather, chrono, render::Canvas/Fonts
@@ -15,13 +15,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-
-/// 设置页保存配置后打这条标记，取数线程下次巡检（1 秒内）立刻用新配置刷新。
-static RELOAD_REQUESTED: AtomicBool = AtomicBool::new(false);
-
-pub fn request_reload() {
-    RELOAD_REQUESTED.store(true, Ordering::Relaxed);
-}
 
 use astrabar::core::support::data_path;
 use astrabar::core::weather::{

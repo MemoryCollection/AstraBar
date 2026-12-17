@@ -11,6 +11,8 @@ pub struct AppState {
     pub placements: Arc<PlacementTable>,
     pub tx: mpsc::Sender<UiEvent>,
     pub rx: mpsc::Receiver<UiEvent>,
+    /// 主进程周期任务统一调度器：配置热加载、日历提醒、天气、自动亮度。
+    pub scheduler: scheduler::Scheduler,
     /// 独立邮箱架构的 IPC 桥接句柄；退出时停监听线程。
     pub mail_bridge: Option<MailBridge>,
     /// 翻译凭据：只在构造时从 data/translate.json 读一次，不进代码/仓库。
@@ -57,11 +59,8 @@ pub struct AppState {
     pub account_stamp: Option<SystemTime>,
     pub settings_stamp: Option<SystemTime>,
     pub dock_stamp: Option<SystemTime>,
-    /// 天气配置戳：Slint 设置进程写 qweather.conf 后触发取数线程重读。
+    /// 天气配置戳：设置进程写 qweather.conf 后触发调度器提前取数。
     pub weather_stamp: Option<SystemTime>,
-    pub last_config_check: Instant,
-    /// 日历到期提醒的检查节流（每 30 秒一次）。
-    pub last_calendar_check: Instant,
     pub last_generation: u64,
     pub last_clock_secs: i64,
 }
