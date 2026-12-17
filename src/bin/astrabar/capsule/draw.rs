@@ -228,7 +228,33 @@ impl CapsuleWindow {
                 }
             };
             if shared.ui_theme == settings::UiTheme::Morphism {
-                render::morphism::morphism_panel(
+                if h > m.capsule_height as f32 + 0.5 {
+                    // 展开态（含展开/收起动画）：底材提到 FF，不让下层内容透到正文后面。
+                    render::morphism::morphism_panel_solid(
+                        &self.canvas,
+                        0.0,
+                        0.0,
+                        w,
+                        h,
+                        shape,
+                        m.scale,
+                        m.capsule_height as f32 * 0.8,
+                    );
+                } else {
+                    render::morphism::morphism_panel(
+                        &self.canvas,
+                        0.0,
+                        0.0,
+                        w,
+                        h,
+                        shape,
+                        m.scale,
+                        m.capsule_height as f32 * 0.8,
+                    );
+                }
+            } else if h > m.capsule_height as f32 + 0.5 {
+                // 展开态（含展开/收起动画）：底材提到 FF，不让下层内容透到正文后面。
+                render::paint::glass_panel_solid(
                     &self.canvas,
                     0.0,
                     0.0,

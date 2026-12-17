@@ -117,6 +117,19 @@ color!(wx_bang, "wx_bang");
 // —— 玻璃主题底材 ——
 color!(glass_fill_top, "glass_fill_top");
 color!(glass_fill_bottom, "glass_fill_bottom");
+
+/// 展开态玻璃底材：沿用 glass_fill 令牌的 RGB，仅把 α 强制为 FF。
+/// 展开面板面积大，半透明会让下层窗口内容透到正文后面影响可读性；
+/// 收起态保持令牌原有的半透明观感。
+#[inline]
+pub fn glass_fill_top_solid() -> u32 {
+    glass_fill_top() | 0xFF000000
+}
+
+#[inline]
+pub fn glass_fill_bottom_solid() -> u32 {
+    glass_fill_bottom() | 0xFF000000
+}
 color!(glass_edge, "glass_edge");
 color!(glass_top_edge, "glass_top_edge");
 color!(glass_sheen_top, "glass_sheen_top");
@@ -126,6 +139,19 @@ color!(glass_tile_hover, "glass_tile_hover");
 // —— 拟态主题底材 ——
 color!(morphism_fill_top, "morphism_fill_top");
 color!(morphism_fill_bottom, "morphism_fill_bottom");
+
+/// 展开态拟态底材：沿用 morphism_fill 令牌的 RGB，仅把 α 强制为 FF。
+/// 展开面板面积大，半透明会让下层窗口内容透到正文后面影响可读性；
+/// 收起态保持令牌原有的半透明观感。
+#[inline]
+pub fn morphism_fill_top_solid() -> u32 {
+    morphism_fill_top() | 0xFF000000
+}
+
+#[inline]
+pub fn morphism_fill_bottom_solid() -> u32 {
+    morphism_fill_bottom() | 0xFF000000
+}
 color!(morphism_glow_cool, "morphism_glow_cool");
 color!(morphism_glow_warm, "morphism_glow_warm");
 color!(morphism_edge, "morphism_edge");

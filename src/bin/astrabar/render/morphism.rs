@@ -46,6 +46,7 @@ fn fill_path_horizontal(
 
 /// 拟态面板：彩色底材 + 冷暖辉光 + 顶部强高光 + 亮白描边。
 /// 轮廓、参数与玻璃面板一致，切换主题时外形不会漂移。
+/// 收起态胶囊与 Dock 走这里；展开态胶囊走 `morphism_panel_solid`。
 #[allow(clippy::too_many_arguments)]
 pub fn morphism_panel(
     canvas: &Canvas,
@@ -57,6 +58,60 @@ pub fn morphism_panel(
     scale: f32,
     highlight_h: f32,
 ) {
+    morphism_panel_with_fill(
+        canvas,
+        x,
+        y,
+        w,
+        h,
+        shape,
+        scale,
+        highlight_h,
+        palette::morphism_fill_top(),
+        palette::morphism_fill_bottom(),
+    );
+}
+
+/// 展开态拟态面板：底材沿用 morphism_fill 令牌的 RGB 但 α 提到 FF。
+/// 大面积半透明会让下层窗口内容透到正文后面，展开态必须实底；
+/// 辉光与高光叠在不透明底材上，观感不变。
+pub fn morphism_panel_solid(
+    canvas: &Canvas,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    shape: GlassShape,
+    scale: f32,
+    highlight_h: f32,
+) {
+    morphism_panel_with_fill(
+        canvas,
+        x,
+        y,
+        w,
+        h,
+        shape,
+        scale,
+        highlight_h,
+        palette::morphism_fill_top_solid(),
+        palette::morphism_fill_bottom_solid(),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn morphism_panel_with_fill(
+    canvas: &Canvas,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    shape: GlassShape,
+    scale: f32,
+    highlight_h: f32,
+    fill_top: u32,
+    fill_bottom: u32,
+) {
     if w <= 0.0 || h <= 0.0 {
         return;
     }
@@ -67,16 +122,7 @@ pub fn morphism_panel(
     // 底材：冷蓝紫到暖粉的竖直渐变，比玻璃的灰阶更饱和。
     pool::with_path(|path| {
         paint::build_glass_path(path, x, y, w, h, shape);
-        paint::fill_path_vertical(
-            canvas,
-            path,
-            x,
-            y,
-            w,
-            h,
-            palette::morphism_fill_top(),
-            palette::morphism_fill_bottom(),
-        );
+        paint::fill_path_vertical(canvas, path, x, y, w, h, fill_top, fill_bottom);
     });
 
     // 冷暖辉光：水平叠加一层半透明蓝→粉，做出玻璃拟态的光影过渡。

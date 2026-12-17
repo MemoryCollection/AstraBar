@@ -146,7 +146,8 @@ pub(super) fn pop_intersect_clip(canvas: &Canvas, state: Option<u32>) {
 }
 
 /// 玻璃面板：半透明渐变底 + 上沿高光 + 细描边。
-/// 胶囊与 Dock 都走这里，唯一的差异只是传入的轮廓和 scale。
+/// 收起态胶囊与 Dock 走这里；展开态胶囊走 `glass_panel_solid`。
+/// 两者的差异只是底材填充色，外形与高光、描边完全一致。
 pub fn glass_panel(
     canvas: &Canvas,
     x: f32,
@@ -156,6 +157,59 @@ pub fn glass_panel(
     shape: GlassShape,
     scale: f32,
     highlight_h: f32,
+) {
+    glass_panel_with_fill(
+        canvas,
+        x,
+        y,
+        w,
+        h,
+        shape,
+        scale,
+        highlight_h,
+        crate::palette::glass_fill_top(),
+        crate::palette::glass_fill_bottom(),
+    );
+}
+
+/// 展开态玻璃面板：底材沿用 glass_fill 令牌的 RGB 但 α 提到 FF。
+/// 大面积半透明会让下层窗口内容透到正文后面，展开态必须实底。
+pub fn glass_panel_solid(
+    canvas: &Canvas,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    shape: GlassShape,
+    scale: f32,
+    highlight_h: f32,
+) {
+    glass_panel_with_fill(
+        canvas,
+        x,
+        y,
+        w,
+        h,
+        shape,
+        scale,
+        highlight_h,
+        crate::palette::glass_fill_top_solid(),
+        crate::palette::glass_fill_bottom_solid(),
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn glass_panel_with_fill(
+    canvas: &Canvas,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    shape: GlassShape,
+    scale: f32,
+    highlight_h: f32,
+    fill_top: u32,
+    fill_bottom: u32,
 ) {
     if w <= 0.0 || h <= 0.0 {
         return;
@@ -167,7 +221,7 @@ pub fn glass_panel(
 
     pool::with_path(|path| {
         build_glass_path(path, x, y, w, h, shape);
-        fill_path_vertical(canvas, path, x, y, w, h, crate::palette::glass_fill_top(), crate::palette::glass_fill_bottom());
+        fill_path_vertical(canvas, path, x, y, w, h, fill_top, fill_bottom);
     });
 
     // 上半部一层极淡的白光，让面板有「玻璃厚度」，不是纯色蒙版。
