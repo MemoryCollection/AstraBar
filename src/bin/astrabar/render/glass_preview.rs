@@ -69,6 +69,60 @@ fn preview_glass_theme() {
     crate::render::gdiplus_shutdown(token);
 }
 
+/// 拟态主题离屏自检：同一套 Dock + 胶囊外形，核对彩色底材与高光的观感。
+#[test]
+#[ignore = "手动视觉自检：离屏渲染拟态主题并写 BMP"]
+fn preview_morphism_theme() {
+    let token = crate::render::gdiplus_startup().expect("gdiplus startup");
+    let scale = 1.25f32;
+    let canvas = Canvas::new(HWND::default(), 880, 420).expect("canvas");
+
+    // 上半深色、下半浅色：同一个模块的两套 palette 取值一次画完，直接对照。
+    for light in [false, true] {
+        palette::set_light(light);
+        let oy = if light { 210.0 } else { 0.0 };
+        morphism::morphism_panel(
+            &canvas,
+            20.0,
+            oy + 18.0,
+            520.0,
+            72.0,
+            paint::GlassShape::Rounded { radius: 16.0 * scale },
+            scale,
+            32.0,
+        );
+        for i in 0..5 {
+            let x = 44.0 + i as f32 * 96.0;
+            morphism::morphism_icon_tile(&canvas, x, oy + 22.0, 64.0, 64.0, 16.0, scale, i == 1);
+            canvas.fill_rounded_rect(x + 11.0, oy + 33.0, 42.0, 42.0, 9.0, 0xFF5B9DFF);
+        }
+        morphism::morphism_panel(
+            &canvas,
+            580.0,
+            oy + 12.0,
+            260.0,
+            60.0,
+            paint::GlassShape::Sticky {
+                shoulder_w: 10.0 * scale,
+                shoulder_h: 8.0 * scale,
+                bottom_r: 16.0 * scale,
+            },
+            scale,
+            32.0,
+        );
+        morphism::morphism_icon_tile(&canvas, 596.0, oy + 26.0, 54.0, 30.0, 8.0, scale, true);
+        canvas.fill_rounded_rect(608.0, oy + 32.0, 18.0, 18.0, 5.0, 0xFFF5A623);
+    }
+
+    canvas.present(880, 420);
+    save_bmp("target/morphism-theme-preview.bmp", &canvas);
+
+    palette::set_light(false);
+    drop(canvas);
+    crate::render::drain_gdi_pool();
+    crate::render::gdiplus_shutdown(token);
+}
+
 /// 浅色主题离屏自检：切到浅色调色板后画 Dock + 胶囊，核对深色字与底材对比。
 #[test]
 #[ignore = "手动视觉自检：离屏渲染浅色主题并写 BMP"]

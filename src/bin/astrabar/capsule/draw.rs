@@ -215,8 +215,8 @@ impl CapsuleWindow {
         let w = self.current_width;
         let h = self.current_height;
         self.canvas.clear();
-        if shared.ui_theme == settings::UiTheme::Glass {
-            // 玻璃主题与普通主题共用同一套外形参数，只换底材与描边。
+        if shared.ui_theme == settings::UiTheme::Glass || shared.ui_theme == settings::UiTheme::Morphism {
+            // 玻璃与拟态共用同一套外形参数，只换底材与描边。
             let shape = match self.style {
                 settings::CapsuleStyle::Sticky => render::paint::GlassShape::Sticky {
                     shoulder_w: m.capsule_shoulder_w,
@@ -227,16 +227,29 @@ impl CapsuleWindow {
                     render::paint::GlassShape::Rounded { radius: m.capsule_radius }
                 }
             };
-            render::paint::glass_panel(
-                &self.canvas,
-                0.0,
-                0.0,
-                w,
-                h,
-                shape,
-                m.scale,
-                m.capsule_height as f32 * 0.8,
-            );
+            if shared.ui_theme == settings::UiTheme::Morphism {
+                render::morphism::morphism_panel(
+                    &self.canvas,
+                    0.0,
+                    0.0,
+                    w,
+                    h,
+                    shape,
+                    m.scale,
+                    m.capsule_height as f32 * 0.8,
+                );
+            } else {
+                render::paint::glass_panel(
+                    &self.canvas,
+                    0.0,
+                    0.0,
+                    w,
+                    h,
+                    shape,
+                    m.scale,
+                    m.capsule_height as f32 * 0.8,
+                );
+            }
         } else {
             match self.style {
                 // 吸顶：贴住屏幕顶边，两肩内凹，底部大圆角（参考 Fuyu 收起态）。
@@ -284,7 +297,18 @@ impl CapsuleWindow {
                 let chip_x = item.x - 4.0 * m.scale;
                 let chip_y = center_y - chip_h / 2.0;
                 let chip_w = item.w + 8.0 * m.scale;
-                if shared.ui_theme == settings::UiTheme::Glass {
+                if shared.ui_theme == settings::UiTheme::Morphism {
+                    render::morphism::morphism_icon_tile(
+                        &self.canvas,
+                        chip_x,
+                        chip_y,
+                        chip_w,
+                        chip_h,
+                        crate::radius::R_MD * m.scale,
+                        m.scale,
+                        true,
+                    );
+                } else if shared.ui_theme == settings::UiTheme::Glass {
                     render::paint::glass_icon_tile(
                         &self.canvas,
                         chip_x,

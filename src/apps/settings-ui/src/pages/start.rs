@@ -30,17 +30,22 @@ pub fn view() -> Element {
             }
         })}
         {section("添加应用", rsx! {
-            {hint("点击「选择应用」从对话框挑 exe 或 .lnk；快捷方式会解析成目标程序保存。")}
+            {hint("点击「选择应用」挑 exe / .lnk / .py；快捷方式解析成目标程序保存，.py 固定后点击会用本机 Python 解释器执行。")}
             {toggle("以管理员身份运行", "新添加的应用点击时弹 UAC 提权；已有项可用上方「管理员」按钮单独切换", admin_next,
                 move |_| {
                     let mut s = st.write();
                     s.start_admin_next = !s.start_admin_next;
                 })}
             div { class: "row",
-                {btn("选择应用", false, false, move |_| {
+                {btn("选择应用 / 脚本", false, false, move |_| {
                     let path = crate::file_dialog::pick_file(
-                        "选择要固定的应用（exe 或快捷方式）",
-                        &[("程序与快捷方式", "*.exe;*.lnk"), ("程序", "*.exe"), ("快捷方式", "*.lnk")],
+                        "选择要固定的应用或 Python 脚本",
+                        &[
+                            ("程序、快捷方式与脚本", "*.exe;*.lnk;*.py;*.pyw"),
+                            ("程序", "*.exe"),
+                            ("快捷方式", "*.lnk"),
+                            ("Python 脚本", "*.py;*.pyw"),
+                        ],
                     );
                     if let Some(path) = path {
                         actions::add_pin_path(st, path);

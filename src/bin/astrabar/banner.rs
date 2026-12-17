@@ -88,6 +88,15 @@ fn CLOSE_HOVER_COLOR() -> u32 { crate::palette::banner_close_hover() }
 fn SHADOW_FAR() -> u32 { crate::palette::float_shadow_far() }
 fn SHADOW_NEAR() -> u32 { crate::palette::float_shadow_near() }
 
+// 拟态卡片的底材与描边配色，取自与胶囊/Dock 同源的令牌。
+fn MORPH_FILL_TOP() -> u32 { crate::palette::morphism_fill_top() }
+fn MORPH_FILL_BOTTOM() -> u32 { crate::palette::morphism_fill_bottom() }
+fn MORPH_GLOW_COOL() -> u32 { crate::palette::morphism_glow_cool() }
+fn MORPH_GLOW_WARM() -> u32 { crate::palette::morphism_glow_warm() }
+fn MORPH_EDGE() -> u32 { crate::palette::morphism_edge() }
+fn MORPH_TOP_EDGE() -> u32 { crate::palette::morphism_top_edge() }
+fn MORPH_SHEEN_TOP() -> u32 { crate::palette::morphism_sheen_top() }
+
 // ---- split modules ----
 mod draw;
 mod model;

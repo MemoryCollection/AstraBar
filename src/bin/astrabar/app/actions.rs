@@ -48,14 +48,20 @@ impl AppState {
         match click {
             start_menu::StartClick::ToggleAll => self.start_menu.toggle_all(),
             start_menu::StartClick::Pin(index) => {
+                // 先收起菜单：脚本执行失败要给提示框，不能留着菜单挡在前面。
+                self.start_menu.hide();
                 if let Some(pin) = self.start_cfg.pins.get(index) {
-                    if pin.run_as_admin {
+                    if python::is_python_script(&pin.path) {
+                        if let Err(e) = python::run_python_script(&pin.path, pin.run_as_admin) {
+                            diag::log("start", format!("python script failed: {e}"));
+                            python::alert(&e);
+                        }
+                    } else if pin.run_as_admin {
                         shell_open_admin(&pin.path);
                     } else {
                         shell_open(&pin.path, None);
                     }
                 }
-                self.start_menu.hide();
             }
             start_menu::StartClick::App(index) => {
                 if let Some(path) = self.start_menu.app_path(index) {

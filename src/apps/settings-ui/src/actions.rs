@@ -304,9 +304,11 @@ pub fn add_pin_path(mut st: Signal<SettingsState>, path: PathBuf) {
         st.write().start_status = "路径无效".into();
         return;
     }
+    let lower = path.to_lowercase();
+    let is_script = lower.ends_with(".py") || lower.ends_with(".pyw");
     let mut s = st.write();
-    if s.start_pins.iter().any(|p| p.path.to_lowercase() == path.to_lowercase()) {
-        s.start_status = "这个应用已经在开始菜单里了".into();
+    if s.start_pins.iter().any(|p| p.path.to_lowercase() == lower) {
+        s.start_status = "这个项目已经在开始菜单里了".into();
         return;
     }
     let name = target.file_stem()
@@ -315,11 +317,14 @@ pub fn add_pin_path(mut st: Signal<SettingsState>, path: PathBuf) {
     let run_as_admin = s.start_admin_next;
     s.start_pins.push(crate::config::StartPin { name, path, run_as_admin });
     s.start_status = match config::save_start_pins(&s.start_pins) {
-        Ok(()) => if run_as_admin {
-            "已添加到开始菜单（管理员权限）".into()
-        } else {
-            "已添加到开始菜单".into()
-        },
+        Ok(()) => {
+            let suffix = if run_as_admin { "（管理员权限）" } else { "" };
+            if is_script {
+                format!("已添加 Python 脚本{suffix}，点击后执行")
+            } else {
+                format!("已添加到开始菜单{suffix}")
+            }
+        }
         Err(e) => format!("保存失败：{e}"),
     };
 }

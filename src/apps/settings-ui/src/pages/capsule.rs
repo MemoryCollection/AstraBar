@@ -20,10 +20,11 @@ pub fn view() -> Element {
             {hint("右键顶部胶囊打开设置窗口；点击芯片展开对应模块，点其他芯片直接切换。")}
         })}
         {section("外观主题", rsx! {
-            {hint("经典为现有样式；玻璃质感是渐变底材+上沿高光的透亮风格，同时作用于顶部胶囊与 Dock。点「应用」后约 2 秒生效。")}
+            {hint("经典为现有样式；玻璃是渐变底材加上沿高光的透亮风格；拟态在其上叠更强的彩色渐变与高光。三者同时作用于顶部胶囊与 Dock，点「应用」后约 2 秒生效。")}
             div { class: "row",
                 {btn("经典", theme == "classic", false, move |_| st.write().general.ui_theme = "classic".into())}
-                {btn("玻璃质感", theme == "glass", false, move |_| st.write().general.ui_theme = "glass".into())}
+                {btn("玻璃", theme == "glass", false, move |_| st.write().general.ui_theme = "glass".into())}
+                {btn("拟态", theme == "morphism", false, move |_| st.write().general.ui_theme = "morphism".into())}
             }
         })}
         {section("胶囊外观", rsx! {

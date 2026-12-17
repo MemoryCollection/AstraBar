@@ -31,7 +31,8 @@ use windows::Win32::Graphics::GdiPlus::{
     FontStyleBold, FontStyleRegular, GdiplusStartup, GdiplusStartupInput, GpBitmap, GpBrush,
     GpFont, GpFontFamily, GpGraphics, GpImage, GpLineGradient, GpPath, GpPen, GpSolidFill,
     GpStringFormat, InterpolationModeHighQualityBicubic, LineCapRound, LineJoinRound,
-    LinearGradientModeVertical, Point, SmoothingModeAntiAlias, StringAlignmentCenter,
+    LinearGradientModeHorizontal, LinearGradientModeVertical, Point, SmoothingModeAntiAlias,
+    StringAlignmentCenter,
     StringAlignmentNear, StringTrimmingEllipsisCharacter, TextRenderingHintClearTypeGridFit,
     UnitPixel, WrapModeTile,
 };
@@ -53,6 +54,7 @@ mod canvas;
 mod fonts;
 mod gdi;
 pub mod layout_cache;
+pub mod morphism;
 pub mod paint;
 mod pool;
 #[cfg(test)]

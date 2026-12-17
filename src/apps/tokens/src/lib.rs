@@ -273,6 +273,17 @@ pub const GDI_COLORS: &[(&str, u32, u32)] = &[
     ("glass_sheen_top", 0x0CFFFFFF, 0x14FFFFFF),
     ("glass_tile", 0xE63A3D46, 0xF0E1E5EC),
     ("glass_tile_hover", 0xF2505460, 0xF6D2D9E4),
+    // —— 拟态主题底材 ——
+    // 比玻璃更饱和的蓝紫→粉渐变，叠一层冷暖辉光，配更亮的白边与顶沿高光。
+    ("morphism_fill_top", 0xD6343A52, 0xE6D6E9F6),
+    ("morphism_fill_bottom", 0xD6403450, 0xE6F2DCE6),
+    ("morphism_glow_cool", 0x4D4C8DFF, 0x4D6FA8DC),
+    ("morphism_glow_warm", 0x4DE87CA8, 0x4DE8A0C8),
+    ("morphism_edge", 0x66FFFFFF, 0x7AFFFFFF),
+    ("morphism_top_edge", 0xB3FFFFFF, 0xCFFFFFFF),
+    ("morphism_sheen_top", 0x26FFFFFF, 0x33FFFFFF),
+    ("morphism_tile", 0xE6585F7A, 0xF4FFFFFF),
+    ("morphism_tile_hover", 0xF0707C96, 0xFCFFFFFF),
 ];
 
 /// 按 GDI 语义名取 AARRGGBB。名字拼错时返回 `None`，调用侧用醒目的

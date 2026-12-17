@@ -158,6 +158,57 @@ mod tests {
         crate::render::gdiplus_shutdown(token);
     }
 
+    /// 手动视觉自检：离屏渲染拟态主题横幅，核对彩色底材与高光观感。
+    /// 用法：`cargo test --bin astrabar -- --ignored preview_banner_morphism`
+    #[test]
+    #[ignore = "手动视觉自检：离屏渲染拟态横幅并写 BMP"]
+    pub fn preview_banner_morphism() {
+        let token = crate::render::gdiplus_startup().expect("gdiplus startup");
+        let mut stack = BannerStack::new(HWND::default(), 120);
+        stack.ui_theme = crate::settings::UiTheme::Morphism;
+        stack.push(
+            Notice::new("mail:1", NoticeIcon::Mail, 0xFF4C8DFF, "新消息")
+                .line("您收到一封重要邮件，请尽快处理。")
+                .source("邮件应用"),
+        );
+        // 跳过滑入动画，停在停留期取稳定态（超过 HOLD 会淡出成空白）。
+        let settled = Instant::now() - SLIDE_IN - Duration::from_millis(50);
+        for item in &mut stack.items {
+            item.born = settled;
+        }
+        stack.draw();
+
+        let canvas = stack.canvas.as_ref().expect("canvas");
+        let (w, h) = (canvas.width as usize, canvas.height as usize);
+        let img_size = w * 4 * h;
+        let src = unsafe { std::slice::from_raw_parts(canvas.bits, img_size) };
+        let bg = [0xD2u32, 0xD4, 0xD9];
+        let mut out = Vec::with_capacity(54 + img_size);
+        out.extend_from_slice(b"BM");
+        out.extend_from_slice(&((54 + img_size) as u32).to_le_bytes());
+        out.extend_from_slice(&[0u8; 4]);
+        out.extend_from_slice(&54u32.to_le_bytes());
+        out.extend_from_slice(&40u32.to_le_bytes());
+        out.extend_from_slice(&(w as i32).to_le_bytes());
+        out.extend_from_slice(&(-(h as i32)).to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&32u16.to_le_bytes());
+        out.extend_from_slice(&[0u8; 24]);
+        for px in src.chunks_exact(4) {
+            let a = px[3] as u32;
+            for (i, base) in bg.iter().enumerate() {
+                out.push((px[i] as u32 + base * (255 - a) / 255).min(255) as u8);
+            }
+            out.push(255);
+        }
+        std::fs::write("target/banner-morphism-preview.bmp", out).expect("write bmp");
+
+        drop(stack);
+        crate::render::drain_gdi_pool();
+        crate::render::drain_font_cache();
+        crate::render::gdiplus_shutdown(token);
+    }
+
     #[test]
     pub fn notice_action_defaults_to_none_and_builder_sets_it() {
         let n = Notice::new("x", NoticeIcon::Info, 0, "t");

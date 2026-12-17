@@ -8,6 +8,7 @@ mod entry;
 mod mail_config;
 mod mail_launch;
 mod menu;
+pub mod python;
 mod translate;
 mod tray_sync;
 #[cfg(test)]

@@ -123,6 +123,17 @@ color!(glass_sheen_top, "glass_sheen_top");
 color!(glass_tile, "glass_tile");
 color!(glass_tile_hover, "glass_tile_hover");
 
+// —— 拟态主题底材 ——
+color!(morphism_fill_top, "morphism_fill_top");
+color!(morphism_fill_bottom, "morphism_fill_bottom");
+color!(morphism_glow_cool, "morphism_glow_cool");
+color!(morphism_glow_warm, "morphism_glow_warm");
+color!(morphism_edge, "morphism_edge");
+color!(morphism_top_edge, "morphism_top_edge");
+color!(morphism_sheen_top, "morphism_sheen_top");
+color!(morphism_tile, "morphism_tile");
+color!(morphism_tile_hover, "morphism_tile_hover");
+
 #[cfg(test)]
 mod tests {
     use super::*;

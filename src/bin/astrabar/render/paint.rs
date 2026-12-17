@@ -67,7 +67,7 @@ pub(super) fn sticky_path(
     }
 }
 
-fn build_glass_path(path: *mut GpPath, x: f32, y: f32, w: f32, h: f32, shape: GlassShape) {
+pub(super) fn build_glass_path(path: *mut GpPath, x: f32, y: f32, w: f32, h: f32, shape: GlassShape) {
     match shape {
         GlassShape::Rounded { radius } => rounded_path(path, x, y, w, h, radius),
         GlassShape::Sticky { shoulder_w, shoulder_h, bottom_r } => {
@@ -76,7 +76,7 @@ fn build_glass_path(path: *mut GpPath, x: f32, y: f32, w: f32, h: f32, shape: Gl
     }
 }
 
-fn inset_shape(shape: GlassShape, inset: f32) -> GlassShape {
+pub(super) fn inset_shape(shape: GlassShape, inset: f32) -> GlassShape {
     match shape {
         GlassShape::Rounded { radius } => GlassShape::Rounded { radius: (radius - inset).max(1.0) },
         GlassShape::Sticky { shoulder_w, shoulder_h, bottom_r } => GlassShape::Sticky {
@@ -88,7 +88,7 @@ fn inset_shape(shape: GlassShape, inset: f32) -> GlassShape {
 }
 
 /// 沿路径做竖直渐变；渐变矩形决定起止色，不受路径边界影响。
-fn fill_path_vertical(
+pub(super) fn fill_path_vertical(
     canvas: &Canvas,
     path: *mut GpPath,
     x: f32,
@@ -119,7 +119,7 @@ fn fill_path_vertical(
 }
 
 /// 追加一层裁剪，不替换外层裁剪：Dock 动画期局部重绘已经推入了一层 clip。
-fn push_intersect_clip(canvas: &Canvas, x: f32, y: f32, w: f32, h: f32) -> Option<u32> {
+pub(super) fn push_intersect_clip(canvas: &Canvas, x: f32, y: f32, w: f32, h: f32) -> Option<u32> {
     let mut state = 0u32;
     if !status_ok(unsafe { GdipSaveGraphics(canvas.graphics, &mut state) }) {
         return None;
@@ -137,7 +137,7 @@ fn push_intersect_clip(canvas: &Canvas, x: f32, y: f32, w: f32, h: f32) -> Optio
     Some(state)
 }
 
-fn pop_intersect_clip(canvas: &Canvas, state: Option<u32>) {
+pub(super) fn pop_intersect_clip(canvas: &Canvas, state: Option<u32>) {
     if let Some(state) = state {
         unsafe {
             let _ = GdipRestoreGraphics(canvas.graphics, state);

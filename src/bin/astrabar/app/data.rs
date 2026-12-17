@@ -192,10 +192,11 @@ impl AppState {
                 if style != self.capsule.style {
                     self.capsule.set_style(style);
                 }
-                // 主题写进共享状态：胶囊与 Dock 的绘制都从这里读，切换后 2 秒内生效。
+                // 主题写进共享状态：胶囊、Dock 与横幅的绘制都从这里读，切换后 2 秒内生效。
                 let theme = settings::load_ui_theme();
                 if theme != self.shared.ui_theme {
                     self.shared.ui_theme = theme;
+                    self.banner.set_theme(theme);
                 }
                 // 悬停策略写盘后 2 秒内生效，不必重启 Dock。
                 let mode = settings::load_hover_mode();

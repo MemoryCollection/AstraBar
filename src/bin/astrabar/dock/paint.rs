@@ -89,7 +89,18 @@ impl DockWindow {
         let m = self.metrics;
         let w = self.width as f32;
         let h = m.dock_height as f32;
-        if shared.ui_theme == settings::UiTheme::Glass {
+        if shared.ui_theme == settings::UiTheme::Morphism {
+            render::morphism::morphism_panel(
+                &self.canvas,
+                0.0,
+                0.0,
+                w,
+                h,
+                render::paint::GlassShape::Rounded { radius: m.dock_radius },
+                m.scale,
+                h * 0.45,
+            );
+        } else if shared.ui_theme == settings::UiTheme::Glass {
             render::paint::glass_panel(
                 &self.canvas,
                 0.0,
@@ -125,6 +136,7 @@ impl DockWindow {
             plan.iter().position(|(k, _)| *k == kind)
         });
         let glass = shared.ui_theme == settings::UiTheme::Glass;
+        let morphism = shared.ui_theme == settings::UiTheme::Morphism;
         for (index, (kind, left)) in plan.iter().enumerate() {
             let p = self.progress[index];
             let icon_size = m.icon_base + m.icon_grow * p;
@@ -136,18 +148,31 @@ impl DockWindow {
             let raised = active || (self.dragging && Some(index) == drag_index);
             // 玻璃态每个图标都垫圆角底板 + 柔和投影，图标浮在磨砂面板上；
             // 经典态仍只留指示点不加板。
-            if glass {
+            if glass || morphism {
                 let tile = icon_size + m.scale * 8.0;
-                render::paint::glass_icon_tile(
-                    &self.canvas,
-                    left + (m.slot_base - tile) / 2.0,
-                    base_y + (m.slot_base - tile) / 2.0,
-                    tile,
-                    tile,
-                    tile * 0.26,
-                    m.scale,
-                    raised,
-                );
+                if morphism {
+                    render::morphism::morphism_icon_tile(
+                        &self.canvas,
+                        left + (m.slot_base - tile) / 2.0,
+                        base_y + (m.slot_base - tile) / 2.0,
+                        tile,
+                        tile,
+                        tile * 0.26,
+                        m.scale,
+                        raised,
+                    );
+                } else {
+                    render::paint::glass_icon_tile(
+                        &self.canvas,
+                        left + (m.slot_base - tile) / 2.0,
+                        base_y + (m.slot_base - tile) / 2.0,
+                        tile,
+                        tile,
+                        tile * 0.26,
+                        m.scale,
+                        raised,
+                    );
+                }
             }
             let mut indicator = false;
             match *kind {

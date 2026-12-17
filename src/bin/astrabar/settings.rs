@@ -31,16 +31,22 @@ impl CapsuleStyle {
     }
 }
 
-/// 顶部胶囊与 Dock 共用的外观主题：经典为现有绘制，玻璃为圆角透亮的风格。
+/// 顶部胶囊与 Dock 共用的外观主题：经典为现有绘制，玻璃为圆角透亮的风格，
+/// 拟态在玻璃之上叠更强的彩色渐变与高光。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UiTheme {
     Classic,
     Glass,
+    Morphism,
 }
 
 impl UiTheme {
     fn from_config(value: &str) -> Self {
-        if value == "glass" { Self::Glass } else { Self::Classic }
+        match value {
+            "glass" => Self::Glass,
+            "morphism" => Self::Morphism,
+            _ => Self::Classic,
+        }
     }
 }
 

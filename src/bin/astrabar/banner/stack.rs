@@ -24,6 +24,8 @@ pub struct BannerStack {
     pub leave_tracked: bool,
     /// 右下角留白：默认避开 64px Dock，Dock 整体缩放后由主程序同步成新的高度。
     pub bottom_margin: i32,
+    /// 外观主题：与胶囊/Dock 同源，主程序热加载时同步进来，决定卡片底材走哪套绘制。
+    pub ui_theme: crate::settings::UiTheme,
 }
 
 impl BannerStack {
@@ -59,6 +61,18 @@ impl BannerStack {
             hover_cta: None,
             leave_tracked: false,
             bottom_margin,
+            ui_theme: crate::settings::load_ui_theme(),
+        }
+    }
+
+    /// 主题热加载：与胶囊/Dock 同步外观主题，有可见卡片时立即重绘。
+    pub fn set_theme(&mut self, theme: crate::settings::UiTheme) {
+        if self.ui_theme == theme {
+            return;
+        }
+        self.ui_theme = theme;
+        if !self.items.is_empty() {
+            self.draw();
         }
     }
 
@@ -429,20 +443,43 @@ impl BannerStack {
             let x = self.card_x(slide);
             let alpha = eased;
 
-            // 浮层三件套：柔和投影 + 圆角底材 + 完整一圈描边，颜色按动画 alpha 淡入淡出。
-            crate::render::paint::float_card(
-                canvas,
-                x,
-                top,
-                card_w,
-                card_h,
-                radius,
-                s,
-                with_alpha(SHADOW_FAR(), alpha),
-                with_alpha(SHADOW_NEAR(), alpha),
-                with_alpha(CARD_BG(), alpha),
-                with_alpha(CARD_BORDER(), alpha),
-            );
+            // 浮层底材：经典走柔和投影 + 圆角纯色 + 一圈描边；
+            // 拟态保留同样的投影与几何，底材换成彩色渐变 + 冷暖辉光 + 亮描边。
+            // 各层颜色按动画 alpha 淡入淡出。
+            if self.ui_theme == crate::settings::UiTheme::Morphism {
+                crate::render::morphism::morphism_card(
+                    canvas,
+                    x,
+                    top,
+                    card_w,
+                    card_h,
+                    radius,
+                    s,
+                    with_alpha(SHADOW_FAR(), alpha),
+                    with_alpha(SHADOW_NEAR(), alpha),
+                    with_alpha(MORPH_FILL_TOP(), alpha),
+                    with_alpha(MORPH_FILL_BOTTOM(), alpha),
+                    with_alpha(MORPH_GLOW_COOL(), alpha),
+                    with_alpha(MORPH_GLOW_WARM(), alpha),
+                    with_alpha(MORPH_EDGE(), alpha),
+                    with_alpha(MORPH_TOP_EDGE(), alpha),
+                    with_alpha(MORPH_SHEEN_TOP(), alpha),
+                );
+            } else {
+                crate::render::paint::float_card(
+                    canvas,
+                    x,
+                    top,
+                    card_w,
+                    card_h,
+                    radius,
+                    s,
+                    with_alpha(SHADOW_FAR(), alpha),
+                    with_alpha(SHADOW_NEAR(), alpha),
+                    with_alpha(CARD_BG(), alpha),
+                    with_alpha(CARD_BORDER(), alpha),
+                );
+            }
 
             let close = DESIGN_CLOSE * s;
             let ix = x + pad;

@@ -49,7 +49,7 @@ fn merge_json(path: impl AsRef<Path>, patch: serde_json::Value) -> Result<(), St
 #[derive(Clone, Debug)]
 pub struct GeneralSettings {
     pub show_tray_icon: bool,
-    /// 顶部胶囊与 Dock 共用的外观主题：classic / glass。
+    /// 顶部胶囊与 Dock 共用的外观主题：classic / glass / morphism。
     pub ui_theme: String,
     /// 明暗模式：system（跟随系统）/ dark / light，作用于所有窗口。
     pub color_mode: String,
