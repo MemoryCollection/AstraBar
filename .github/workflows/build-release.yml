@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -69,3 +69,68 @@ jobs:
           path: release-stage/*.exe
           if-no-files-found: error
           retention-days: 90
+
+      # 构建校验通过后自动发布到 GitHub Releases：
+      #  - 打 v* 标签触发：用该标签发布正式 Release，并设为 Latest；
+      #  - push main / 手动触发：以 v<Cargo.toml 版本>-build.<run_number> 打标签，
+      #    发布预发布 Release，避免与正式版本混淆。
+      # 用 gh CLI（runner 预装）而不是第三方 release action，和工作流里不用第三方缓存
+      # 同一个思路。重复运行同一标签时改为覆盖上传资产，保持幂等。
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $sha = "${{ github.sha }}"
+          $short = $sha.Substring(0, 7)
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+            $title = "星坞（AstraBar） $tag"
+            $isPre = $false
+          } else {
+            $m = Select-String -Path "Cargo.toml" -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+            if (-not $m) { throw "failed to read workspace version from Cargo.toml" }
+            $ver = $m.Matches[0].Groups[1].Value
+            $tag = "v$ver-build.${{ github.run_number }}"
+            $title = "星坞（AstraBar） $tag（自动构建）"
+            $isPre = $true
+          }
+
+          $changelog = ""
+          if (Test-Path "docs/CHANGELOG.md") {
+            $changelog = Get-Content "docs/CHANGELOG.md" -Raw -Encoding utf8
+          }
+          $notes = @"
+          $changelog
+
+          ---
+
+          构建信息
+          - 提交：``$sha``
+          - 分支 / 标签：``${{ github.ref_name }}``
+          - 工作流运行：[#${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          - 资产：``release-stage/*.exe``（免安装，解压后双击 astrabar.exe）
+          "@
+          Set-Content -Path "release-notes.md" -Value $notes -Encoding utf8
+
+          $files = Get-ChildItem -Path "release-stage" -Filter "*.exe" | ForEach-Object { $_.FullName }
+          if (-not $files) { throw "no exe staged under release-stage" }
+
+          $null = gh release view $tag 2>&1
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "release $tag already exists, refreshing notes and uploading assets"
+            gh release edit $tag --title $title --notes-file "release-notes.md"
+            if ($LASTEXITCODE -ne 0) { throw "gh release edit failed ($tag)" }
+            gh release upload $tag @files --clobber
+          } else {
+            $ghArgs = @("release", "create", $tag) + $files + @("--title", $title, "--notes-file", "release-notes.md", "--target", $sha)
+            if ($isPre) {
+              $ghArgs += "--prerelease"
+            } else {
+              $ghArgs += "--latest"
+            }
+            gh @ghArgs
+          }
+          if ($LASTEXITCODE -ne 0) { throw "gh release publish failed ($tag)" }
+          Write-Host "published release $tag"
+
