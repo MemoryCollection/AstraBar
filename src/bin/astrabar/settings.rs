@@ -100,6 +100,28 @@ pub fn load_dock_dedupe_tray_windows() -> bool {
     load_bool("dock_dedupe_tray_windows", false)
 }
 
+/// 主程序界面跟随系统 DPI：默认关闭，即 Dock / 胶囊保持当前尺寸，
+/// 不随 Windows 显示缩放变化。与设置窗口自身的 settings_follow_system_dpi 是两个独立开关。
+pub fn load_main_follow_system_dpi() -> bool {
+    load_bool("main_follow_system_dpi", false)
+}
+
+/// 关闭跟随时主界面锁定的缩放倍率；设置页在切换关闭时写入当时视觉尺寸。
+pub fn load_main_fixed_scale() -> f32 {
+    clamp_ui_scale(load_f32("main_fixed_scale", 1.0))
+}
+
+/// 通知横幅跟随系统 DPI：默认关闭，横幅保持锁定的设计倍率，
+/// 无论启动还是运行中都不随 Windows 显示缩放变化。与主程序 Dock/胶囊的开关彼此独立。
+pub fn load_banner_follow_system_dpi() -> bool {
+    load_bool("banner_follow_system_dpi", false)
+}
+
+/// 关闭跟随时横幅锁定的缩放倍率；设置页在切换关闭时写入当时视觉尺寸。
+pub fn load_banner_fixed_scale() -> f32 {
+    clamp_ui_scale(load_f32("banner_fixed_scale", 1.0))
+}
+
 pub fn load_capsule_scale() -> f32 {
     clamp_ui_scale(load_f32("capsule_scale", UI_SCALE_DEFAULT))
 }

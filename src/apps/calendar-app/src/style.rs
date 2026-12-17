@@ -101,10 +101,10 @@ input { user-select: text; }
 /* 选中态放最后，优先级最高，盖过状态染色 */
 .cell.selected, .cell.selected:hover {
     background: var(--ab-signal-strong);
-    border-color: var(--ab-signal-line); color: #fff; font-weight: 700;
+    border-color: var(--ab-signal-line); color: var(--ab-on-signal); font-weight: 700;
     box-shadow: var(--ab-elev-2);
 }
-.cell.selected.today-num::after { background: #fff; }
+.cell.selected.today-num::after { background: var(--ab-on-signal); }
 
 /* 农历 · 黄历详情面板 */
 .lunar-panel {
@@ -175,7 +175,7 @@ input { user-select: text; }
 .check {
     width: 19px; height: 19px; flex: 0 0 19px; margin-top: 1px;
     border: 1.5px solid var(--ab-line-strong); border-radius: 5px; background: transparent;
-    cursor: pointer; color: #fff; font-size: 12px; line-height: 17px; text-align: center;
+    cursor: pointer; color: var(--ab-on-signal); font-size: 12px; line-height: 17px; text-align: center;
     transition: background .15s, border-color .15s;
 }
 .check:hover { border-color: var(--ab-signal-line); }
@@ -244,7 +244,7 @@ input { user-select: text; }
     transition: background .15s, color .15s;
 }
 .seg-btn:hover { color: var(--ab-text-muted); }
-.seg-btn.active { background: var(--ab-signal-strong); color: #fff; }
+.seg-btn.active { background: var(--ab-signal-strong); color: var(--ab-on-signal); }
 
 /* 内联编辑器：浮在列表底部 */
 .editor {
@@ -276,7 +276,7 @@ input { user-select: text; }
 .ed-actions { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
 .ed-primary {
     border: 0; border-radius: 8px; padding: 7px 16px; font-size: 12px;
-    background: var(--ab-signal-strong); color: #fff; cursor: pointer; transition: background .15s;
+    background: var(--ab-signal-strong); color: var(--ab-on-signal); cursor: pointer; transition: background .15s;
 }
 .ed-primary:hover { background: var(--ab-signal-hover); }
 .ed-primary:disabled { opacity: .6; cursor: default; }

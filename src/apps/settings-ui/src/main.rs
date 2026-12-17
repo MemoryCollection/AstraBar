@@ -56,6 +56,23 @@ fn main() {
             }
         }
     }
+    // DPI 跟随关闭时用物理尺寸建窗，配合 CSS zoom 倒数抵消 WebView2 的 DPR，
+    // 系统缩放变化后设置窗口仍保持设计大小；开启时用逻辑尺寸随系统缩放。
+    let follow_system_dpi = initial.general.settings_follow_system_dpi;
+    let window_size = if follow_system_dpi {
+        dioxus::desktop::tao::dpi::Size::Logical(dioxus::desktop::LogicalSize::new(
+            WINDOW_WIDTH as f64,
+            WINDOW_HEIGHT as f64,
+        ))
+    } else {
+        dioxus::desktop::tao::dpi::Size::Physical(
+            dioxus::desktop::tao::dpi::PhysicalSize::new(
+                WINDOW_WIDTH.round() as u32,
+                WINDOW_HEIGHT.round() as u32,
+            ),
+        )
+    };
+
     dioxus::LaunchBuilder::desktop()
         .with_context(initial)
         .with_cfg(
@@ -76,7 +93,7 @@ fn main() {
                     dioxus::desktop::WindowBuilder::new()
                         .with_title(WINDOW_TITLE)
                         .with_window_classname(SETTINGS_WINDOW_CLASS)
-                        .with_inner_size(dioxus::desktop::LogicalSize::new(WINDOW_WIDTH, WINDOW_HEIGHT))
+                        .with_inner_size(window_size)
                         // 自绘标题栏：隐藏原生 caption；固定尺寸去掉 WS_THICKFRAME，
                         // 保留 WS_MAXIMIZEBOX，双击标题栏仍可最大化/还原。
                         .with_decorations(false)
@@ -99,7 +116,11 @@ fn app() -> Element {
         spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                poller.write().refresh_mail_watch_status();
+                {
+                    let mut s = poller.write();
+                    s.refresh_mail_watch_status();
+                    s.refresh_dpi_zoom();
+                }
             }
         });
     });
@@ -107,7 +128,7 @@ fn app() -> Element {
     let s = st.read();
     let page = s.page;
     let notice = s.notice.clone();
-    let zoom = s.ui_scale;
+    let zoom = s.ui_scale * s.dpi_zoom;
     drop(s);
 
     let light = astrabar::core::color_mode::load_is_light();

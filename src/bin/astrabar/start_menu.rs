@@ -26,7 +26,7 @@ use crate::win32_overlay::{create_overlay_window, Monitor};
 /// 版面常量一律按 96 DPI 设计像素写，绘制时乘 `scale`。
 const MENU_W: f32 = 420.0;
 const PAD: f32 = 18.0;
-const RADIUS: f32 = 16.0;
+const RADIUS: f32 = crate::radius::R_PANEL;
 
 /// 面板实色：分层窗逐像素 alpha 只能实色混合（真毛玻璃要 DWM），
 /// 半透明会让桌面文字透上来糊成一片灰底，所以直接给不透明底色。

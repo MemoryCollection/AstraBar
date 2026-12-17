@@ -1,8 +1,22 @@
 use super::*;
 
 impl AppState {
+    /// 系统 DPI 变化（WM_DPICHANGED）。横幅与 Dock/胶囊是两条独立开关，都默认关闭：
+    /// 忽略变化、维持当前像素尺寸；关闭时连 primary_monitor 的 DPI 快照也不更新，
+    /// 避免后续重定位误用新 DPI。
     pub fn on_dpi_changed(&mut self, hwnd: HWND, dpi: u32) {
         if dpi == 0 {
+            return;
+        }
+        if hwnd == self.banner_hwnd {
+            if !self.banner_follow_system_dpi {
+                return;
+            }
+            let monitor = monitor_for_window(self.banner_hwnd).unwrap_or(self.primary_monitor);
+            self.apply_banner_dpi(dpi, &monitor);
+            return;
+        }
+        if !self.main_follow_system_dpi {
             return;
         }
         {
@@ -20,6 +34,60 @@ impl AppState {
                 }
                 capsule.draw(shared);
             }
+        }
+        self.sync_placements();
+    }
+
+    /// 只重算 Dock/胶囊布局，不改 primary_monitor 快照（关闭跟随时走这条）。
+    pub(crate) fn apply_main_layout(&mut self, dpi: u32) {
+        if dpi == 0 {
+            return;
+        }
+        {
+            let Self { docks, capsule, shared, .. } = self;
+            for dock in docks.iter_mut() {
+                if let Err(e) = dock.rescale(dpi) {
+                    eprintln!("dock rescale failed: {e}");
+                    return;
+                }
+                dock.draw(shared);
+            }
+            if let Err(e) = capsule.rescale(dpi, shared) {
+                eprintln!("capsule rescale failed: {e}");
+                return;
+            }
+            capsule.draw(shared);
+        }
+        self.sync_placements();
+    }
+
+    /// 横幅单独重建：底部留白取自当前 Dock 高度，再按目标屏重新贴到右下角。
+    pub(crate) fn apply_banner_dpi(&mut self, dpi: u32, fallback: &Monitor) {
+        let monitor = monitor_for_window(self.banner_hwnd).unwrap_or(*fallback);
+        let Self { docks, banner, .. } = self;
+        banner.rescale(dpi);
+        // 底部留白取横幅所在屏的 Dock，跨屏时不再误用第一块屏的高度。
+        let dock = docks
+            .iter()
+            .find(|d| d.monitor_left == monitor.left && d.monitor_top == monitor.top)
+            .or_else(|| docks.first());
+        if let Some(dock) = dock {
+            banner.set_bottom_margin(dock.metrics.dock_height + dock.metrics.px(8.0));
+        }
+        banner.place(&monitor);
+    }
+
+    /// 开关从关切到开时调用：按当前系统 DPI 一次性重算所有 Dock 与胶囊。
+    /// 与 on_dpi_changed 的区别是没有 hwnd 过滤（这是设置触发的，不是窗口消息）。
+    pub fn apply_system_dpi(&mut self, dpi: u32) {
+        if dpi == 0 {
+            return;
+        }
+        self.primary_monitor.dpi = dpi;
+        self.apply_main_layout(dpi);
+        if self.banner_follow_system_dpi {
+            let monitor = monitor_for_window(self.banner_hwnd).unwrap_or(self.primary_monitor);
+            self.apply_banner_dpi(dpi, &monitor);
         }
         self.sync_placements();
     }

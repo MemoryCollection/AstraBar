@@ -27,8 +27,8 @@ pub struct BannerStack {
 }
 
 impl BannerStack {
-    pub fn new(hwnd: HWND, dpi: u32) -> Self {
-        let scale = (dpi.max(48) as f32) / 96.0;
+    /// 画布尺寸与默认底部留白，只从 scale 推一次，初始化和 DPI 重建共用。
+    pub(crate) fn geometry(scale: f32) -> (i32, i32, i32) {
         // 画布左右各留阴影空间，卡片本体从 pad_x 起画；宽度仍按卡片算边距。
         let pad_x = DESIGN_SHADOW_PAD * scale;
         let canvas_w = ((DESIGN_CARD_W + DESIGN_SHADOW_PAD * 2.0) * scale).round() as i32;
@@ -39,6 +39,12 @@ impl BannerStack {
             + DESIGN_CARD_GAP * scale * (MAX_STACK - 1) as f32
             + pad_x + pad_x)
             .round() as i32;
+        (canvas_w, canvas_h, (DESIGN_BOTTOM_MARGIN * scale).round() as i32)
+    }
+
+    pub fn new(hwnd: HWND, dpi: u32) -> Self {
+        let scale = (dpi.max(48) as f32) / 96.0;
+        let (canvas_w, canvas_h, bottom_margin) = Self::geometry(scale);
         Self {
             hwnd,
             scale,
@@ -52,7 +58,38 @@ impl BannerStack {
             hover_close: None,
             hover_cta: None,
             leave_tracked: false,
-            bottom_margin: (DESIGN_BOTTOM_MARGIN * scale).round() as i32,
+            bottom_margin,
+        }
+    }
+
+    /// 系统 DPI 变化且开关开启时重建：字体、画布、折行与卡片高度全部按新 scale 重算，
+    /// 保留当前通知和动画进度；开关关闭时主程序不会调用它，横幅维持原尺寸。
+    pub fn rescale(&mut self, dpi: u32) {
+        let scale = (dpi.max(48) as f32) / 96.0;
+        if (scale - self.scale).abs() < 0.001 {
+            return;
+        }
+        // 先释放旧字体/画布，ensure_canvas 才不会复用旧 scale 的 DIB 与字体。
+        self.canvas = None;
+        self.fonts = None;
+        self.scale = scale;
+        let (canvas_w, canvas_h, bottom_margin) = Self::geometry(scale);
+        self.canvas_w = canvas_w;
+        self.canvas_h = canvas_h;
+        self.bottom_margin = bottom_margin;
+        if !self.items.is_empty() {
+            // 先按新缩放算好折行（纯查询），再写回 items；避免同时借用 self 与 items。
+            let layouts: Vec<_> = self.items.iter().map(|item| self.layout(&item.notice)).collect();
+            self.ensure_canvas();
+            for (item, (title, rows, card_h)) in self.items.iter_mut().zip(layouts) {
+                item.title_text = title;
+                item.body_rows = rows;
+                item.card_h = card_h;
+            }
+            // hover 命中点是按旧 DPI 算的，缩放后直接清掉，等下一次鼠标移动重算。
+            self.hover_close = None;
+            self.hover_cta = None;
+            self.draw();
         }
     }
 

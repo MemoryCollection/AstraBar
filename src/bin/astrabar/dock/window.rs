@@ -327,7 +327,8 @@ impl DockWindow {
         let now = Instant::now();
         let dt = now.duration_since(self.last_tick).as_secs_f32().min(0.05);
         self.last_tick = now;
-        let step = dt / 0.14;
+        // 悬停缩放速率取自 motion 令牌的 hover 档（140ms 走完一格）。
+        let step = dt / (crate::motion::HOVER_MS as f32 / 1000.0);
         let mut changed = Vec::new();
         for i in 0..SLOT_MAX {
             let diff = self.target[i] - self.progress[i];

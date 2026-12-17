@@ -48,6 +48,11 @@ color!(text, "text");
 color!(text_dim, "text_dim");
 color!(text_faint, "text_faint");
 
+// —— 胶囊芯片图标色 ——
+color!(chip_weather, "chip_weather");
+color!(chip_mail, "chip_mail");
+color!(chip_clipboard, "chip_clipboard");
+
 // —— 通知横幅 ——
 color!(banner_bg, "banner_bg");
 color!(banner_border, "banner_border");

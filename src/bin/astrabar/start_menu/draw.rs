@@ -95,7 +95,7 @@ impl StartMenuWindow {
                     (box_.y + 3.0) * s,
                     (box_.w - 8.0) * s,
                     (box_.h - 6.0) * s,
-                    9.0 * s,
+                    crate::radius::R_MD * s,
                     CELL_HOVER(),
                 );
             }
@@ -130,7 +130,7 @@ impl StartMenuWindow {
             b.y * s,
             b.w * s,
             b.h * s,
-            12.0 * s,
+            crate::radius::R_LG * s,
             if hovered { CARD_HOVER() } else { CARD() },
         );
         self.canvas.draw_text(
@@ -198,7 +198,7 @@ impl StartMenuWindow {
                     (row.y + 1.0) * s,
                     row.w * s,
                     (row.h - 2.0) * s,
-                    8.0 * s,
+                    crate::radius::R_MD * s,
                     CARD_HOVER(),
                 );
             }
@@ -239,7 +239,8 @@ impl StartMenuWindow {
             list.y * s,
             3.0 * s,
             list.h * s,
-            1.5 * s,
+            // pill 形：宽度的一半，不是独立圆角档位。
+            3.0 * s / 2.0,
             crate::palette::menu_hover_soft(),
         );
         let max_scroll = total.saturating_sub(rows) as f32;
@@ -250,7 +251,8 @@ impl StartMenuWindow {
             (list.y + (travel - thumb_h + 24.0) * ratio) * s,
             3.0 * s,
             thumb_h * s,
-            1.5 * s,
+            // pill 形：宽度的一半，不是独立圆角档位。
+            3.0 * s / 2.0,
             crate::palette::menu_hover_line(),
         );
     }
@@ -271,7 +273,7 @@ impl StartMenuWindow {
                 box_.y * s,
                 box_.w * s,
                 box_.h * s,
-                10.0 * s,
+                crate::radius::R_MD * s,
                 bg,
             );
             self.canvas.draw_text(

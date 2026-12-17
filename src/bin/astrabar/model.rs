@@ -1,5 +1,15 @@
 use super::*;
 
+/// 所有 DESIGN_* 常量的基准 DPI。关闭 DPI 跟随时按「锁定倍率 × 该值」换算，
+/// 这样既不跟系统缩放漂移，也能保留用户锁定时看到的尺寸。
+pub const DESIGN_DPI: u32 = 96;
+
+/// 把锁定倍率换算成 Metrics 可接受的 DPI 值。
+pub fn fixed_dpi(scale: f32) -> u32 {
+    let scale = if scale.is_finite() { scale.clamp(0.5, 3.0) } else { 1.0 };
+    (DESIGN_DPI as f32 * scale).round().max(48.0) as u32
+}
+
 /// 一块屏的布局尺寸：设计值 × (dpi/96) × 模块自己的缩放倍率。
 /// 全部换算成物理像素后再交给 GDI+ 和 SetWindowPos，业务代码只认 Metrics，不再碰常量。
 /// 胶囊和 Dock 各自传入 zoom，互不影响；字体、槽位、圆角、间距都只读这里的 scale，

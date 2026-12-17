@@ -3,7 +3,7 @@
 use dioxus::prelude::*;
 
 use crate::components::{btn, hint, section, toggle};
-use crate::state::SettingsState;
+use crate::state::{system_dpi, system_scale, SettingsState};
 
 pub fn view() -> Element {
     let mut st = use_context::<Signal<SettingsState>>();
@@ -12,6 +12,8 @@ pub fn view() -> Element {
     let weather = s.modules.weather;
     let mail = s.modules.mail;
     let dpi = s.general.settings_follow_system_dpi;
+    let main_dpi = s.general.main_follow_system_dpi;
+    let banner_dpi = s.general.banner_follow_system_dpi;
     let hover = s.general.hover_mode.clone();
     let color_mode = s.general.color_mode.clone();
     drop(s);
@@ -43,8 +45,24 @@ pub fn view() -> Element {
             }
         })}
         {section("界面缩放", rsx! {
-            {toggle("跟随系统缩放", "开启后设置窗口按 Windows 显示缩放一起放大", dpi,
-                move |_| { let mut s = st.write(); s.general.settings_follow_system_dpi = !s.general.settings_follow_system_dpi; })}
+            {toggle("主界面跟随系统 DPI", "开启后 Dock 与顶部胶囊随 Windows 显示缩放自动重算；关闭时锁定当前尺寸，重启或改缩放都不变。点「应用」后约 2 秒生效", main_dpi,
+                move |_| {
+                    let mut s = st.write();
+                    s.general.main_follow_system_dpi = !s.general.main_follow_system_dpi;
+                    if !s.general.main_follow_system_dpi {
+                        s.general.main_fixed_scale = system_scale(system_dpi());
+                    }
+                })}
+            {toggle("通知横幅跟随系统 DPI", "开启后通知卡片按 Windows 显示缩放重建；关闭时锁定当前尺寸，重启或改缩放都不变。点「应用」后约 2 秒生效", banner_dpi,
+                move |_| {
+                    let mut s = st.write();
+                    s.general.banner_follow_system_dpi = !s.general.banner_follow_system_dpi;
+                    if !s.general.banner_follow_system_dpi {
+                        s.general.banner_fixed_scale = system_scale(system_dpi());
+                    }
+                })}
+            {toggle("设置窗口跟随系统缩放", "开启后仅设置窗口内容按 Windows 显示缩放放大，不影响 Dock 与胶囊；关闭后固定设计尺寸。窗口尺寸需重新打开设置生效", dpi,
+                move |_| { let mut s = st.write(); s.general.settings_follow_system_dpi = !s.general.settings_follow_system_dpi; s.refresh_dpi_zoom(); })}
         })}
         {section("关于", rsx! {
             {hint("星坞（AstraBar）· 低占用的桌面能力层。")}

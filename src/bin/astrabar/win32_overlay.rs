@@ -4,7 +4,8 @@
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, MONITORINFO,
+    EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{
@@ -85,6 +86,31 @@ pub fn enumerate_monitors() -> OverlayResult<Vec<Monitor>> {
         );
     }
     Ok(ctx.monitors)
+}
+
+/// 取 hwnd 当前所在显示器：多屏同 DPI 时按 DPI 猜会选错屏，必须用窗口位置。
+pub fn monitor_for_window(hwnd: HWND) -> Option<Monitor> {
+    let handle = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    if handle.0.is_null() {
+        return None;
+    }
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    if !unsafe { GetMonitorInfoW(handle, &mut info) }.as_bool() {
+        return None;
+    }
+    let mut dpix = 96u32;
+    let mut dpiy = 96u32;
+    let _ = unsafe { GetDpiForMonitor(handle, MDT_EFFECTIVE_DPI, &mut dpix, &mut dpiy) };
+    Some(Monitor {
+        left: info.rcMonitor.left,
+        top: info.rcMonitor.top,
+        right: info.rcMonitor.right,
+        bottom: info.rcMonitor.bottom,
+        dpi: dpix.max(48),
+    })
 }
 
 /// 必须在任何窗口创建之前调用。

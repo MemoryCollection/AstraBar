@@ -26,6 +26,26 @@ fn write_json(path: impl AsRef<Path>, text: &str) -> Result<(), String> {
     atomic_write_text(path, text).map_err(|e| e.to_string())
 }
 
+/// 合并写：只覆盖本版本认识的字段，保留文件里未来版本或其他模块新增的键。
+/// 旧版设置窗口「应用」时不会再把新键抹掉。
+fn merge_json(path: impl AsRef<Path>, patch: serde_json::Value) -> Result<(), String> {
+    let path = path.as_ref();
+    let mut base: serde_json::Value = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    if !base.is_object() {
+        base = serde_json::json!({});
+    }
+    if let (Some(dst), Some(src)) = (base.as_object_mut(), patch.as_object()) {
+        for (key, value) in src {
+            dst.insert(key.clone(), value.clone());
+        }
+    }
+    let text = serde_json::to_string_pretty(&base).map_err(|e| e.to_string())?;
+    write_json(path, &text)
+}
+
 #[derive(Clone, Debug)]
 pub struct GeneralSettings {
     pub show_tray_icon: bool,
@@ -39,6 +59,14 @@ pub struct GeneralSettings {
     pub dock_scale: f32,
     pub settings_font_scale: f32,
     pub settings_follow_system_dpi: bool,
+    /// 主程序 Dock/胶囊是否随系统 DPI 变化；默认关闭，保持尺寸不变。
+    pub main_follow_system_dpi: bool,
+    /// 关闭跟随时主界面锁定的缩放倍率；切换关闭时记录当时视觉尺寸。
+    pub main_fixed_scale: f32,
+    /// 通知横幅是否随系统 DPI 变化；默认关闭，保持固定倍率不变。
+    pub banner_follow_system_dpi: bool,
+    /// 关闭跟随时横幅锁定的缩放倍率；切换关闭时记录当时视觉尺寸。
+    pub banner_fixed_scale: f32,
     pub hover_mode: String,
     pub takeover_win_key: bool,
     pub dock_dedupe_tray_windows: bool,
@@ -59,6 +87,10 @@ impl Default for GeneralSettings {
             dock_scale: 1.0,
             settings_font_scale: 1.0,
             settings_follow_system_dpi: false,
+            main_follow_system_dpi: false,
+            main_fixed_scale: 1.0,
+            banner_follow_system_dpi: false,
+            banner_fixed_scale: 1.0,
             hover_mode: "orbit".into(),
             takeover_win_key: true,
             dock_dedupe_tray_windows: false,
@@ -89,6 +121,10 @@ impl GeneralSettings {
             dock_scale: get_f32("dock_scale", 1.0),
             settings_font_scale: get_f32("settings_font_scale", 1.0),
             settings_follow_system_dpi: get_bool("settings_follow_system_dpi", false),
+            main_follow_system_dpi: get_bool("main_follow_system_dpi", false),
+            main_fixed_scale: get_f32("main_fixed_scale", 1.0).clamp(0.5, 3.0),
+            banner_follow_system_dpi: get_bool("banner_follow_system_dpi", false),
+            banner_fixed_scale: get_f32("banner_fixed_scale", 1.0).clamp(0.5, 3.0),
             hover_mode: get_str("tray_hover_mode", "orbit"),
             takeover_win_key: get_bool("takeover_win_key", true),
             dock_dedupe_tray_windows: get_bool("dock_dedupe_tray_windows", false),
@@ -98,24 +134,29 @@ impl GeneralSettings {
     }
 
     pub fn save(&self) -> Result<(), String> {
-        let text = serde_json::to_string_pretty(&serde_json::json!({
-            "show_tray_icon": self.show_tray_icon,
-            "ui_theme": self.ui_theme,
-            "color_mode": self.color_mode,
-            "capsule_style": self.capsule_style,
-            "capsule_font_scale": self.capsule_font_scale,
-            "settings_font_scale": self.settings_font_scale,
-            "settings_follow_system_dpi": self.settings_follow_system_dpi,
-            "capsule_scale": self.capsule_scale,
-            "dock_scale": self.dock_scale,
-            "tray_hover_mode": self.hover_mode,
-            "takeover_win_key": self.takeover_win_key,
-            "dock_dedupe_tray_windows": self.dock_dedupe_tray_windows,
-            "wechat_data_dir": self.wechat_data_dir,
-            "wechat_install_dir": self.wechat_install_dir,
-        }))
-        .map_err(|e| e.to_string())?;
-        write_json(config_path_for("settings.json"), &text)
+        merge_json(
+            config_path_for("settings.json"),
+            serde_json::json!({
+                "show_tray_icon": self.show_tray_icon,
+                "ui_theme": self.ui_theme,
+                "color_mode": self.color_mode,
+                "capsule_style": self.capsule_style,
+                "capsule_font_scale": self.capsule_font_scale,
+                "settings_font_scale": self.settings_font_scale,
+                "settings_follow_system_dpi": self.settings_follow_system_dpi,
+                "main_follow_system_dpi": self.main_follow_system_dpi,
+                "main_fixed_scale": self.main_fixed_scale,
+                "banner_follow_system_dpi": self.banner_follow_system_dpi,
+                "banner_fixed_scale": self.banner_fixed_scale,
+                "capsule_scale": self.capsule_scale,
+                "dock_scale": self.dock_scale,
+                "tray_hover_mode": self.hover_mode,
+                "takeover_win_key": self.takeover_win_key,
+                "dock_dedupe_tray_windows": self.dock_dedupe_tray_windows,
+                "wechat_data_dir": self.wechat_data_dir,
+                "wechat_install_dir": self.wechat_install_dir,
+            }),
+        )
     }
 }
 
@@ -143,13 +184,14 @@ impl ModuleFlags {
     }
 
     pub fn save(&self) -> Result<(), String> {
-        let text = serde_json::to_string_pretty(&serde_json::json!({
-            "weather": self.weather,
-            "mail": self.mail,
-            "clipboard": self.clipboard,
-        }))
-        .map_err(|e| e.to_string())?;
-        write_json(config_path_for("modules.json"), &text)
+        merge_json(
+            config_path_for("modules.json"),
+            serde_json::json!({
+                "weather": self.weather,
+                "mail": self.mail,
+                "clipboard": self.clipboard,
+            }),
+        )
     }
 }
 
@@ -181,13 +223,14 @@ impl DockConfig {
     pub fn save(&self) -> Result<(), String> {
         let mut hidden = self.hidden.clone();
         hidden.sort();
-        let text = serde_json::to_string_pretty(&serde_json::json!({
-            "order": self.order,
-            "hidden": hidden,
-            "pinned": self.pinned,
-        }))
-        .map_err(|e| e.to_string())?;
-        write_json(config_path_for("dock.json"), &text)
+        merge_json(
+            config_path_for("dock.json"),
+            serde_json::json!({
+                "order": self.order,
+                "hidden": hidden,
+                "pinned": self.pinned,
+            }),
+        )
     }
 }
 
@@ -218,11 +261,12 @@ pub fn load_start_pins() -> Vec<StartPin> {
 }
 
 pub fn save_start_pins(pins: &[StartPin]) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(&serde_json::json!({
-        "pins": pins.iter().map(|p| serde_json::json!({"name": p.name, "path": p.path, "run_as_admin": p.run_as_admin})).collect::<Vec<_>>(),
-    }))
-    .map_err(|e| e.to_string())?;
-    write_json(config_path_for("start-menu.json"), &text)
+    merge_json(
+        config_path_for("start-menu.json"),
+        serde_json::json!({
+            "pins": pins.iter().map(|p| serde_json::json!({"name": p.name, "path": p.path, "run_as_admin": p.run_as_admin})).collect::<Vec<_>>(),
+        }),
+    )
 }
 
 pub fn load_accounts() -> Vec<astrabar::core::config::MailAccount> {
@@ -316,9 +360,34 @@ mod tests {
         assert_eq!(g.capsule_font_scale, 1.15);
         assert_eq!(g.settings_font_scale, 1.0);
         assert!(!g.settings_follow_system_dpi);
+        assert!(!g.main_follow_system_dpi);
+        assert!((g.main_fixed_scale - 1.0).abs() < 0.001);
+        assert!(!g.banner_follow_system_dpi);
+        assert!((g.banner_fixed_scale - 1.0).abs() < 0.001);
         assert_eq!(g.hover_mode, "orbit");
         assert!(g.takeover_win_key);
         assert!(!g.dock_dedupe_tray_windows);
+    }
+
+    #[test]
+    fn merge_json_keeps_unknown_keys() {
+        let path = std::env::temp_dir().join(format!(
+            "astrabar-merge-{}-{}.json",
+            std::process::id(),
+            line!()
+        ));
+        std::fs::write(
+            &path,
+            r#"{"future_key":42,"main_follow_system_dpi":true}"#,
+        )
+        .expect("write fixture");
+        merge_json(&path, serde_json::json!({"main_follow_system_dpi": false}))
+            .expect("merge");
+        let text = std::fs::read_to_string(&path).expect("read merged");
+        let value: serde_json::Value = serde_json::from_str(&text).expect("parse merged");
+        assert_eq!(value["future_key"], 42, "未来版本字段不应被抹掉");
+        assert_eq!(value["main_follow_system_dpi"], false);
+        std::fs::remove_file(&path).ok();
     }
 
     #[test]

@@ -14,6 +14,34 @@ use crate::config::{
 
 use base64::Engine as _;
 
+/// 设置窗口所在会话的系统 DPI；96 是设计基准。非 Windows 编译只用于测试。
+pub fn system_dpi() -> u32 {
+    #[cfg(windows)]
+    unsafe {
+        windows::Win32::UI::HiDpi::GetDpiForSystem().max(48)
+    }
+    #[cfg(not(windows))]
+    {
+        96
+    }
+}
+
+/// 系统 DPI 相对 96 设计基准的倍率；也是 WebView2 会施加的 device scale factor。
+pub fn system_scale(dpi: u32) -> f32 {
+    (dpi.max(48) as f32) / 96.0
+}
+
+/// WebView2 自身已按 device scale factor 放大 CSS 像素：开启跟随时不再补偿（1.0），
+/// 关闭时用倒数抵消，让设置窗口内容与物理尺寸都锁在设计尺寸。
+/// 抽成纯函数，便于在没有 Win32 的测试里验证开关语义。
+pub fn dpi_zoom(follow: bool, dpi: u32) -> f32 {
+    if follow {
+        1.0
+    } else {
+        (1.0 / system_scale(dpi)).clamp(0.33, 2.0)
+    }
+}
+
 pub const PAGES: [&str; 9] =
     ["常规", "顶部胶囊", "Dock", "天气", "邮箱", "日历", "剪贴板", "开始菜单", "微信"];
 
@@ -93,6 +121,8 @@ pub struct SettingsState {
     pub pct: [i32; 4],
     /// CSS zoom：让「界面字号」整页等比缩放，无需重启。
     pub ui_scale: f32,
+    /// 系统 DPI 驱动的第二级 zoom；关闭跟随时恒为 1.0。
+    pub dpi_zoom: f32,
 }
 
 impl SettingsState {
@@ -118,6 +148,7 @@ impl SettingsState {
             tray_rows = snapshot;
         }
         let ui_scale = general.settings_font_scale;
+        let content_zoom = dpi_zoom(general.settings_follow_system_dpi, system_dpi());
         let wechat_rows = load_wechat_rows(&general);
         let wechat_status = load_wechat_status(&general);
         Self {
@@ -155,12 +186,18 @@ impl SettingsState {
             draft: AccountDraft::default(),
             pct,
             ui_scale,
+            dpi_zoom: content_zoom,
         }
     }
 
     /// UI 定时调用：心跳过期后圆点会自动变成“监听未运行”。
     pub fn refresh_mail_watch_status(&mut self) {
         self.watch_status = WatchStatusFile::load();
+    }
+
+    /// 定时刷新系统 DPI：开关开启时跟随，关闭时锁回 1.0。
+    pub fn refresh_dpi_zoom(&mut self) {
+        self.dpi_zoom = dpi_zoom(self.general.settings_follow_system_dpi, system_dpi());
     }
 
     /// 把百分比写回配置草稿；不落盘，等「应用」。
@@ -357,5 +394,19 @@ pub fn row_name(a: &MailAccount) -> String {
         "未命名账号".into()
     } else {
         email.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_dpi_switch_drives_content_zoom() {
+        // 跟随开启：WebView2 自己按 DPR 放大，CSS 不再补偿。
+        assert!((dpi_zoom(true, 144) - 1.0).abs() < 0.001);
+        // 跟随关闭：用倒数抵消 WebView2 的 DPR，物理尺寸保持设计值。
+        assert!((dpi_zoom(false, 144) - 1.0 / 1.5).abs() < 0.001);
+        assert!((dpi_zoom(false, 96) - 1.0).abs() < 0.001);
     }
 }

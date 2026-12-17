@@ -6,6 +6,13 @@ impl AppState {
         let msg = if msg == WM_CAPSULE_WHEEL { WM_MOUSEWHEEL } else { msg };
         // 通知横幅是独立分层窗口：消息单独处理，不进 Dock/胶囊的命中逻辑。
         if hwnd == self.banner_hwnd {
+            // 横幅的 DPI 消息必须在委托之前拦下：它有自己的跟随开关，
+            // 不能走 Dock/胶囊那条，也不能落到 banner.handle 的默认分支被丢掉。
+            if msg == WM_DPICHANGED {
+                let dpi = (wparam.0 & 0xffff) as u32;
+                self.on_dpi_changed(hwnd, dpi);
+                return Some(LRESULT(0));
+            }
             let result = self.banner.handle(hwnd, msg, wparam, lparam);
             // 点击卡片主体：按投递方声明的动作展开对应胶囊模块。
             if let Some(action) = self.banner.take_click() {

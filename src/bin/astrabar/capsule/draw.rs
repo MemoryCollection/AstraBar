@@ -58,7 +58,7 @@ impl CapsuleWindow {
                 RowAction::Module(CapsuleModule::Weather),
                 true,
                 Some(ChipIcon::Sun),
-                0xFFF5A623,
+                palette::chip_weather(),
             ));
         }
         // 邮箱芯片常驻：只要模块开启，收起态也显示图标（无未读时不带数字）。
@@ -72,7 +72,7 @@ impl CapsuleWindow {
                 RowAction::Module(CapsuleModule::Mail),
                 true,
                 Some(ChipIcon::Mail),
-                0xFF4C8DFF,
+                palette::chip_mail(),
             ));
         }
         // 剪贴板入口只放图标（无未读数字），避免收起态被第三块文案撑宽。
@@ -85,7 +85,7 @@ impl CapsuleWindow {
                 RowAction::Module(CapsuleModule::Clipboard),
                 true,
                 Some(ChipIcon::Clipboard),
-                0xFF8E6CE8,
+                palette::chip_clipboard(),
             ));
         }
 
@@ -291,7 +291,7 @@ impl CapsuleWindow {
                         chip_y,
                         chip_w,
                         chip_h,
-                        8.0 * m.scale,
+                        crate::radius::R_MD * m.scale,
                         m.scale,
                         true,
                     );
@@ -301,7 +301,7 @@ impl CapsuleWindow {
                         chip_y,
                         chip_w,
                         chip_h,
-                        8.0 * m.scale,
+                        crate::radius::R_MD * m.scale,
                         palette::slot_hover(),
                     );
                 }
@@ -316,7 +316,7 @@ impl CapsuleWindow {
                     iy,
                     size,
                     size,
-                    5.0 * m.scale,
+                    crate::radius::R_SM * m.scale,
                     item.chip_color,
                 );
                 draw_chip_icon(&self.canvas, icon, ix, iy, size, m.scale);

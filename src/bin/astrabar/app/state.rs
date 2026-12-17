@@ -19,6 +19,14 @@ pub struct AppState {
     pub dock_cfg: dock_config::DockConfig,
     /// 托盘与运行程序格去重开关（settings.json 热加载）。
     pub dock_dedupe: bool,
+    /// 主程序 Dock/胶囊是否跟随系统 DPI 变化（settings.json 热加载，默认关闭）。
+    pub main_follow_system_dpi: bool,
+    /// 关闭跟随时主界面锁定的缩放倍率（设置页切换关闭时写入）。
+    pub main_fixed_scale: f32,
+    /// 通知横幅是否跟随系统 DPI 变化（settings.json 热加载，默认关闭）。
+    pub banner_follow_system_dpi: bool,
+    /// 关闭跟随时横幅锁定的缩放倍率（设置页切换关闭时写入）。
+    pub banner_fixed_scale: f32,
     /// 顶部胶囊 / Dock 各自的整体缩放倍率（settings.json 热加载）。
     pub capsule_zoom: f32,
     pub dock_zoom: f32,

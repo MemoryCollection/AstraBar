@@ -211,6 +211,44 @@ impl AppState {
                 }
                 self.dock_dedupe = settings::load_dock_dedupe_tray_windows();
 
+                // 锁定倍率每次配置变更都重读：设置页在切换关闭时写入当时视觉尺寸。
+                let main_fixed_scale = settings::load_main_fixed_scale();
+                let banner_fixed_scale = settings::load_banner_fixed_scale();
+                self.main_fixed_scale = main_fixed_scale;
+                self.banner_fixed_scale = banner_fixed_scale;
+
+                // 主程序跟随系统 DPI：开→按当前系统 DPI 重算；关→回到锁定倍率。
+                let follow_dpi = settings::load_main_follow_system_dpi();
+                if follow_dpi != self.main_follow_system_dpi {
+                    self.main_follow_system_dpi = follow_dpi;
+                    if follow_dpi {
+                        if let Ok(monitors) = enumerate_monitors() {
+                            if let Some(monitor) = monitors.first() {
+                                self.apply_system_dpi(monitor.dpi);
+                            }
+                        }
+                    } else {
+                        self.apply_main_layout(fixed_dpi(main_fixed_scale));
+                    }
+                }
+
+                // 横幅跟随系统 DPI：与主程序开关独立。开→按当前 DPI 重建；
+                // 关→退回锁定倍率，两个方向都立即生效。
+                let banner_follow_dpi = settings::load_banner_follow_system_dpi();
+                if banner_follow_dpi != self.banner_follow_system_dpi {
+                    self.banner_follow_system_dpi = banner_follow_dpi;
+                    if let Ok(monitors) = enumerate_monitors() {
+                        if let Some(monitor) = monitors.first() {
+                            let dpi = if banner_follow_dpi {
+                                monitor.dpi
+                            } else {
+                                fixed_dpi(banner_fixed_scale)
+                            };
+                            self.apply_banner_dpi(dpi, monitor);
+                        }
+                    }
+                }
+
                 // 胶囊整体缩放：首行、展开面板、字体一起等比重建，原地重新落位。
                 let capsule_zoom = settings::load_capsule_scale();
                 if (capsule_zoom - self.capsule_zoom).abs() > 0.001 {
@@ -229,7 +267,12 @@ impl AppState {
                             eprintln!("dock zoom reload failed: {e}");
                         }
                     }
-                    let icon_scale = Metrics::new(self.primary_monitor.dpi, dock_zoom).scale;
+                    // 用 Dock 实际 scale（关闭跟随时是锁定倍率），否则请求的系统大图会被缩小。
+                    let icon_scale = self
+                        .docks
+                        .first()
+                        .map(|dock| dock.metrics.scale)
+                        .unwrap_or_else(|| Metrics::new(self.primary_monitor.dpi, dock_zoom).scale);
                     let request = (DESIGN_ICON_REQUEST * icon_scale).round().max(16.0) as u32;
                     set_tray_icon_size(request);
                     for app in &mut self.shared.tray {

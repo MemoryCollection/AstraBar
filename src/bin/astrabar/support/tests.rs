@@ -19,6 +19,14 @@ mod tests {
     }
 
     #[test]
+    pub fn fixed_dpi_maps_locked_scale_to_design_baseline() {
+        assert_eq!(DESIGN_DPI, 96);
+        assert_eq!(fixed_dpi(1.0), 96);
+        assert_eq!(fixed_dpi(1.5), 144);
+        assert_eq!(fixed_dpi(f32::NAN), 96, "非法倍率退回设计尺寸");
+    }
+
+    #[test]
     pub fn translation_chunks_respect_utf8_byte_limit() {
         let text = "你".repeat(3000);
         let chunks = translation_chunks(&text, 5000);

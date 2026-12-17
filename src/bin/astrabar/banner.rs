@@ -51,10 +51,10 @@ const DESIGN_CTA_GAP: f32 = 8.0;
 /// 单条通知最多展示的正文行数；超出截断，避免横幅吃掉整屏。
 const MAX_BODY_ROWS: usize = 5;
 const DESIGN_CARD_GAP: f32 = 12.0;
-/// 参考图圆角更大：浮层用 28，贴合通知卡片的柔和感；仍是单一常量，不散落裸数字。
-const DESIGN_RADIUS: f32 = 28.0;
-/// 白色图标底板圆角：比卡片小一档，参考图约 14。
-const DESIGN_ICON_RADIUS: f32 = 14.0;
+/// 参考图圆角更大：浮层取自 radius::R_FLOAT，贴合通知卡片的柔和感。
+const DESIGN_RADIUS: f32 = crate::radius::R_FLOAT;
+/// 白色图标底板圆角：取自 radius::R_NOTICE_ICON，比卡片小一档。
+const DESIGN_ICON_RADIUS: f32 = crate::radius::R_NOTICE_ICON;
 const DESIGN_PAD: f32 = 18.0;
 const DESIGN_ICON: f32 = 56.0;
 const DESIGN_CLOSE: f32 = 24.0;
@@ -66,11 +66,11 @@ const DESIGN_BOTTOM_MARGIN: f32 = 88.0;
 /// 画布一次分配满这个条数，开合/增减不重建 DIB。
 const MAX_STACK: usize = 4;
 
-// 动效时长对齐 motion 令牌：面板进入 180ms、退出 120ms。
-const SLIDE_IN: Duration = Duration::from_millis(180);
+// 动效时长统一取自 motion 令牌：面板进入 180ms、退出 120ms。
+const SLIDE_IN: Duration = Duration::from_millis(crate::motion::ENTER_MS as u64);
 const HOLD: Duration = Duration::from_secs(6);
-const SLIDE_OUT: Duration = Duration::from_millis(120);
-const DISMISS_OUT: Duration = Duration::from_millis(120);
+const SLIDE_OUT: Duration = Duration::from_millis(crate::motion::EXIT_MS as u64);
+const DISMISS_OUT: Duration = Duration::from_millis(crate::motion::EXIT_MS as u64);
 
 // 卡片配色（ARGB）：参考图的深色面板。
 fn CARD_BG() -> u32 { crate::palette::banner_bg() }

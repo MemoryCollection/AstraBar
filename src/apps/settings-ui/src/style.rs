@@ -21,7 +21,7 @@ pub const STYLE: &str = r#"
         background: transparent; color: var(--ab-text-muted); cursor: pointer; font-size: 13px;
     }
     .nav:hover { background: var(--ab-surface); }
-    .nav.active { background: var(--ab-signal); color: #fff; }
+    .nav.active { background: var(--ab-signal); color: var(--ab-on-signal); }
     .sidebar-foot { margin-top: auto; color: var(--ab-text-faint); font-size: 11px; padding: 0 4px; }
     .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
     .scroll {
@@ -68,7 +68,7 @@ pub const STYLE: &str = r#"
         border-radius: 5px; padding: 6px 12px; cursor: pointer; font-size: 13px;
     }
     .btn:hover { background: var(--ab-surface-hover); }
-    .btn.active { background: var(--ab-signal); border-color: var(--ab-signal-hover); color: #fff; }
+    .btn.active { background: var(--ab-signal); border-color: var(--ab-signal-hover); color: var(--ab-on-signal); }
     .btn.compact { padding: 4px 9px; font-size: 12px; }
     .btn:disabled { opacity: .5; cursor: default; }
     .toggle {
@@ -82,7 +82,7 @@ pub const STYLE: &str = r#"
     .switch.on { background: var(--ab-signal); }
     .switch::after {
         content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
-        border-radius: 50%; background: #fff; transition: transform .15s;
+        border-radius: 50%; background: var(--ab-on-signal); transition: transform .15s;
     }
     .switch.on::after { transform: translateX(16px); }
     .toggle-text { display: flex; flex-direction: column; }

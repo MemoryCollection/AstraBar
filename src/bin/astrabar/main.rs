@@ -83,14 +83,16 @@ use win_event_hook::WM_APP_REFRESH;
 use mouse_wheel_hook::WM_CAPSULE_WHEEL;
 
 use win32_overlay::{
-    create_overlay_window, enable_per_monitor_dpi_awareness,
-    enumerate_monitors, inside_rounded_rect, inside_sticky_capsule, place_overlay, Monitor,
+    create_overlay_window, enable_per_monitor_dpi_awareness, enumerate_monitors,
+    inside_rounded_rect, inside_sticky_capsule, monitor_for_window, place_overlay, Monitor,
 };
+// 视觉令牌真源：动效时长与圆角档位，子模块统一通过 crate::motion / crate::radius 引用。
+use astrabar_tokens::{motion, radius};
 
 // 以下是 96 DPI 下的设计尺寸（物理像素），实际使用前乘 Metrics::scale。
 const DESIGN_DOCK_WIDTH: f32 = 720.0;
 const DESIGN_DOCK_HEIGHT: f32 = 64.0;
-const DESIGN_DOCK_RADIUS: f32 = 16.0;
+const DESIGN_DOCK_RADIUS: f32 = radius::R_PANEL;
 const DESIGN_DOCK_MIN_WIDTH: f32 = 120.0;
 const DESIGN_DOCK_PAD: f32 = 20.0;
 /// 收起态先按这个值创建，随后按首行内容实测宽度自适应。
@@ -100,7 +102,7 @@ const DESIGN_CAPSULE_MIN_WIDTH: f32 = 240.0;
 /// 收起态最大宽度，长文案也不拉成横条；展开尺寸由各模块自己决定。
 const DESIGN_CAPSULE_MAX_WIDTH: f32 = 420.0;
 const DESIGN_CAPSULE_HEIGHT: f32 = 44.0;
-const DESIGN_CAPSULE_RADIUS: f32 = 16.0;
+const DESIGN_CAPSULE_RADIUS: f32 = radius::R_PANEL;
 /// 吸顶样式：从顶边全宽内凹到主体宽度的肩部尺寸。
 const DESIGN_CAPSULE_SHOULDER_W: f32 = 14.0;
 const DESIGN_CAPSULE_SHOULDER_H: f32 = 12.0;
@@ -128,7 +130,8 @@ const TRAY_MAX: usize = 12;
 const SLOT_MAX: usize = apps::WINDOW_MAX + TRAY_MAX + 2;
 const ANIM_MS: u32 = 16;
 /// 胶囊展开/切换动画固定时长：与跨度无关，避免大跨度缩小拖沓。
-const ANIM_DURATION: f32 = 0.18;
+/// 取自 motion 令牌的面板进入档（180ms）。
+const ANIM_DURATION: f32 = motion::ENTER_MS as f32 / 1000.0;
 
 const TIMER_DATA: usize = 1;
 const TIMER_ANIM: usize = 2;

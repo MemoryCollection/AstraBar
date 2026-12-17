@@ -29,7 +29,7 @@ const STYLE: &str = r#"
         display: flex; align-items: center; justify-content: center;
     }
     .topbar .tb-btn:hover { background: var(--ab-surface-hover); color: var(--ab-text); }
-    .topbar .tb-btn.close:hover { background: var(--ab-danger-hover); color: #fff; }
+    .topbar .tb-btn.close:hover { background: var(--ab-danger-hover); color: var(--ab-on-signal); }
     .brand { font-size: 16px; font-weight: 700; color: var(--ab-text); }
     .summary { color: var(--ab-text-muted); font-size: 12px; flex: 1; }
     .status { color: var(--ab-info-text); font-size: 12px; }

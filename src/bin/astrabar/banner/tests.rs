@@ -209,12 +209,46 @@ mod tests {
 
     #[test]
     pub fn float_layer_geometry_follows_tokens() {
-        // 参考图的大圆角：浮层 28、图标底板 14；动效进入 180ms、退出 120ms。
-        assert_eq!(DESIGN_RADIUS, 28.0);
-        assert_eq!(DESIGN_ICON_RADIUS, 14.0);
-        assert_eq!(SLIDE_IN, Duration::from_millis(180));
-        assert_eq!(SLIDE_OUT, Duration::from_millis(120));
-        assert_eq!(DISMISS_OUT, Duration::from_millis(120));
+        // 圆角与动效都必须取自令牌，改档位时测试自动跟随，防止回退成裸数字。
+        assert_eq!(DESIGN_RADIUS, crate::radius::R_FLOAT);
+        assert_eq!(DESIGN_ICON_RADIUS, crate::radius::R_NOTICE_ICON);
+        assert_eq!(SLIDE_IN, Duration::from_millis(crate::motion::ENTER_MS as u64));
+        assert_eq!(SLIDE_OUT, Duration::from_millis(crate::motion::EXIT_MS as u64));
+        assert_eq!(DISMISS_OUT, Duration::from_millis(crate::motion::EXIT_MS as u64));
+    }
+
+    #[test]
+    pub fn fixed_dpi_keeps_design_size_when_follow_is_off() {
+        // 关闭跟随时的基准必须落在 96 DPI，否则启动仍会被系统缩放带偏。
+        assert_eq!(crate::model::DESIGN_DPI, 96);
+        let stack = BannerStack::new(HWND::default(), crate::model::DESIGN_DPI);
+        assert!((stack.scale - 1.0).abs() < 0.001);
+        let (w, h, margin) = BannerStack::geometry(1.0);
+        assert_eq!((stack.canvas_w, stack.canvas_h, stack.bottom_margin), (w, h, margin));
+    }
+
+    #[test]
+    pub fn rescale_rebuilds_banner_geometry_for_dpi_switch() {
+        let mut stack = BannerStack::new(HWND::default(), 96);
+        assert!(stack.push(
+            Notice::new("dpi:1", NoticeIcon::Info, 0, "t").line("body").footer("f")
+        ));
+        let w0 = stack.canvas_w;
+        let h0 = stack.canvas_h;
+        let card_h0 = stack.items[0].card_h;
+        let margin0 = stack.bottom_margin;
+
+        stack.rescale(144);
+        assert!((stack.scale - 1.5).abs() < 0.001);
+        assert_eq!(stack.canvas_w, (w0 as f32 * 1.5).round() as i32);
+        assert_eq!(stack.canvas_h, (h0 as f32 * 1.5).round() as i32);
+        assert_eq!(stack.bottom_margin, (margin0 as f32 * 1.5).round() as i32);
+        assert!((stack.items[0].card_h - card_h0 * 1.5).abs() < 0.01);
+        assert_eq!(stack.items[0].notice.id, "dpi:1", "缩放不应丢掉在展示的通知");
+
+        // 同 DPI 重复调用是空操作，不重建画布。
+        stack.rescale(144);
+        assert_eq!(stack.canvas_w, (w0 as f32 * 1.5).round() as i32);
     }
 
     #[test]

@@ -68,7 +68,7 @@ pub const STYLE: &str = r#"
         background: var(--ab-surface-2); color: var(--ab-text-muted); font-size: 12px; cursor: pointer; white-space: nowrap;
     }
     .seg button:hover { background: var(--ab-surface-hover); }
-    .seg button.on { background: var(--ab-signal); border-color: var(--ab-signal-hover); color: #fff; }
+    .seg button.on { background: var(--ab-signal); border-color: var(--ab-signal-hover); color: var(--ab-on-signal); }
     .net-list {
         display: flex; flex-direction: column; gap: 5px;
         flex: 1 1 auto; min-height: 0;
@@ -107,7 +107,7 @@ pub const STYLE: &str = r#"
         padding: 6px 10px; color: var(--ab-text); cursor: pointer; font-size: 12px; white-space: nowrap;
     }
     .btn:hover { background: var(--ab-surface-hover); }
-    .btn.primary { background: var(--ab-signal); border-color: var(--ab-signal-hover); color: #fff; }
+    .btn.primary { background: var(--ab-signal); border-color: var(--ab-signal-hover); color: var(--ab-on-signal); }
     .notice { color: var(--ab-info-text); font-size: 11px; min-height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .empty {
         color: var(--ab-text-subtle); font-size: 12px; text-align: center;

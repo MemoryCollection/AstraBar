@@ -72,10 +72,16 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let modules = load_modules();
     let capsule_zoom = settings::load_capsule_scale();
     let dock_zoom = settings::load_dock_scale();
-    let mut capsule_metrics = Metrics::new(primary.dpi, capsule_zoom);
+    // 主界面不跟随时用锁定的设计倍率，启动时也不受系统缩放影响。
+    let main_dpi = if settings::load_main_follow_system_dpi() {
+        primary.dpi
+    } else {
+        fixed_dpi(settings::load_main_fixed_scale())
+    };
+    let mut capsule_metrics = Metrics::new(main_dpi, capsule_zoom);
     capsule_metrics.set_capsule_modules(&modules);
     // 托盘图标按 Dock 的实际显示尺寸请求原生大图，缩放变了也重新取。
-    let dock_icon_scale = Metrics::new(primary.dpi, dock_zoom).scale;
+    let dock_icon_scale = Metrics::new(main_dpi, dock_zoom).scale;
     set_tray_icon_size((DESIGN_ICON_REQUEST * dock_icon_scale).round() as u32);
 
     // 先从 Explorer 只读枚举一次图标，此时真任务栏还没被隐藏。
@@ -189,7 +195,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut docks = Vec::new();
     for monitor in &monitors {
-        let m = Metrics::new(monitor.dpi, dock_zoom);
+        let m = Metrics::new(main_dpi, dock_zoom);
         let dock_y = monitor.bottom - m.dock_height - m.px(8.0);
         let hwnd = create_overlay_window(
             monitor.left + (monitor.width() - m.dock_min_width) / 2,
@@ -199,6 +205,8 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
             Some(overlay_proc),
         )?;
         let mut dock = DockWindow::new(hwnd, m, monitor, dock_zoom)?;
+        // DockWindow 构造函数按 monitor.dpi 记了原始 DPI；统一改成主界面实际布局用的 DPI。
+        dock.dpi = main_dpi;
         dock.draw(&shared);
         docks.push(dock);
     }
@@ -233,6 +241,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         capsule_style,
         capsule_zoom,
     )?;
+    capsule.dpi = main_dpi;
     capsule.snap_collapsed_width(&shared);
     capsule.draw(&shared);
 
@@ -251,7 +260,13 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         1,
         Some(overlay_proc),
     )?;
-    let mut banner_stack = banner::BannerStack::new(banner_hwnd, primary.dpi);
+    // 关闭跟随时用锁定的设计倍率：系统缩放变化后重启也不会把横幅带偏。
+    let banner_dpi = if settings::load_banner_follow_system_dpi() {
+        primary.dpi
+    } else {
+        fixed_dpi(settings::load_banner_fixed_scale())
+    };
+    let mut banner_stack = banner::BannerStack::new(banner_hwnd, banner_dpi);
     // 启动时若配置里已经是放大后的 Dock，横幅也要按新高度留白，别压在 Dock 上。
     if let Some(dock) = docks.first() {
         banner_stack.set_bottom_margin(dock.metrics.dock_height + dock.metrics.px(8.0));
@@ -324,6 +339,10 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         dock_cfg,
         dock_dedupe,
+        main_follow_system_dpi: settings::load_main_follow_system_dpi(),
+        main_fixed_scale: settings::load_main_fixed_scale(),
+        banner_follow_system_dpi: settings::load_banner_follow_system_dpi(),
+        banner_fixed_scale: settings::load_banner_fixed_scale(),
         capsule_zoom,
         dock_zoom,
         primary_monitor: primary,

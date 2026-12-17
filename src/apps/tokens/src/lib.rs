@@ -6,8 +6,55 @@
 //! 不再依赖对深色 CSS 做事后 hex 翻转（旧逻辑留在 ui-common 的 `theme.rs` 作兼容层）。
 //! `gdi_argb(name, light)` 供主程序自绘侧取色。
 //!
-//! 圆角归一到三档：小控件 4px、卡片与列表行 8px、浮层 12px；胶囊形用 `r-pill`。
+//! `radius` 与 `motion` 是同一份真源里的圆角档位和动效时长，GDI 绘制模块一律引用它们，
+//! 不再散落魔法数字。通知浮层按参考图用大圆角 28，容器面板 16，卡片与列表行 8，
+//! 小控件 4；胶囊形（pill）按高度一半计算，不设固定档。
 //! 强调色保留星坞的品牌蓝：深色 #4c8df6，浅色 #2b7ae6。
+
+/// 圆角档位（96 DPI 设计像素），实际使用时乘 `scale`。
+///
+/// 档位是收敛后的少数几值，允许把原先 5/9/10px 之类的近似值归到相邻档，
+/// 避免同一个语义在每个绘图模块写成不同数。
+pub mod radius {
+    /// 小控件：图标芯片、小徽标。
+    pub const R_SM: f32 = 4.0;
+    /// 卡片与列表行：芯片底、开始菜单条目/页脚按钮。
+    pub const R_MD: f32 = 8.0;
+    /// 较大卡片：开始菜单「所有应用」。
+    pub const R_LG: f32 = 12.0;
+    /// 容器面板：Dock / 胶囊 / 开始菜单。
+    pub const R_PANEL: f32 = 16.0;
+    /// 通知浮层卡片（按 macOS 风格参考图的大圆角）。
+    pub const R_FLOAT: f32 = 28.0;
+    /// 通知卡图标底板。
+    pub const R_NOTICE_ICON: f32 = 14.0;
+}
+
+/// 动效时长档位（毫秒），与颜色/圆角同属视觉真源。
+pub mod motion {
+    use std::time::Duration;
+
+    /// 面板进入：胶囊展开、横幅滑入。
+    pub const ENTER_MS: u64 = 180;
+    /// 面板退出：横幅滑出、关闭淡出。
+    pub const EXIT_MS: u64 = 120;
+    /// 悬停反馈：Dock 图标缩放。用户明确保留的轻微放大，不归零。
+    pub const HOVER_MS: u64 = 140;
+    /// 菜单展开：预留档位，当前开始菜单为瞬时显示（无展开动画）。
+    pub const MENU_MS: u64 = 80;
+    /// 即时切换：天气滚动等不做动画。
+    pub const INSTANT_MS: u64 = 0;
+
+    pub fn enter() -> Duration {
+        Duration::from_millis(ENTER_MS)
+    }
+    pub fn exit() -> Duration {
+        Duration::from_millis(EXIT_MS)
+    }
+    pub fn hover() -> Duration {
+        Duration::from_millis(HOVER_MS)
+    }
+}
 
 /// (CSS 变量名, 深色值, 浅色值)
 const TOKENS: &[(&str, &str, &str)] = &[
@@ -154,6 +201,11 @@ pub const GDI_COLORS: &[(&str, u32, u32)] = &[
     ("text", 0xFFF2F2F6, 0xFF24262E),
     ("text_dim", 0xFFD2D2DA, 0xFF4E515C),
     ("text_faint", 0xFF85858E, 0xFF727580),
+    // —— 胶囊芯片图标色 ——
+    // 模块标识色，明暗主题保持一致，不随主题反转。
+    ("chip_weather", 0xFFF5A623, 0xFFF5A623),
+    ("chip_mail", 0xFF4C8DFF, 0xFF4C8DFF),
+    ("chip_clipboard", 0xFF8E6CE8, 0xFF8E6CE8),
     // —— 通知横幅 ——
     ("banner_bg", 0xFA262630, 0xFAFCFCFE),
     ("banner_border", 0x38FFFFFF, 0x38000000),
@@ -281,5 +333,29 @@ mod tests {
         assert_eq!(argb("--ab-signal", false), Some(0xFF4C8DF6));
         assert_eq!(argb("--ab-signal", true), Some(0xFF2B7AE6));
         assert_eq!(argb("--ab-not-a-token", false), None);
+    }
+
+    #[test]
+    fn radius_tiers_are_ordered_and_distinct() {
+        let tiers = [
+            radius::R_SM,
+            radius::R_MD,
+            radius::R_LG,
+            radius::R_NOTICE_ICON,
+            radius::R_PANEL,
+            radius::R_FLOAT,
+        ];
+        for pair in tiers.windows(2) {
+            assert!(pair[0] < pair[1], "圆角档位必须递增: {} >= {}", pair[0], pair[1]);
+        }
+    }
+
+    #[test]
+    fn motion_tiers_match_durations() {
+        assert_eq!(motion::enter().as_millis(), motion::ENTER_MS as u128);
+        assert_eq!(motion::exit().as_millis(), motion::EXIT_MS as u128);
+        assert_eq!(motion::hover().as_millis(), motion::HOVER_MS as u128);
+        assert!(motion::ENTER_MS > motion::EXIT_MS);
+        assert_eq!(motion::INSTANT_MS, 0);
     }
 }
