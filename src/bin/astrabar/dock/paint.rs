@@ -218,6 +218,32 @@ impl DockWindow {
                     let Some(app) = shared.windows.get(i) else { continue };
                     if let Some(icon) = app.icon.as_ref() {
                         self.canvas.draw_icon(icon, icon_x, icon_y, icon_size);
+                        let windows = app.hwnds.len();
+                        if windows > 1 {
+                            // 多窗口角标：图标本体保持居中不动，右上角叠一枚窗数徽标。
+                            // 不用偏移叠画第二张图标（会被看成图标错位）。
+                            let r = (m.px(7.5) as f32).max(6.0);
+                            let cx = icon_x + icon_size - r * 0.55;
+                            let cy = icon_y + r * 0.55;
+                            self.canvas.fill_rounded_rect(
+                                cx - r, cy - r, r * 2.0, r * 2.0, r, palette::active(),
+                            );
+                            let label = if windows > 9 {
+                                "9+".to_string()
+                            } else {
+                                windows.to_string()
+                            };
+                            self.canvas.draw_text(
+                                &label,
+                                cx - r,
+                                cy - r,
+                                r * 2.0,
+                                r * 2.0,
+                                self.fonts.tiny,
+                                self.fonts.center_format,
+                                palette::panel(),
+                            );
+                        }
                     }
                     indicator = app.is_active();
                 }

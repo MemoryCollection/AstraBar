@@ -236,7 +236,8 @@ pub const GDI_COLORS: &[(&str, u32, u32)] = &[
     ("clip_translate_bg", 0xFF2E4D6E, 0xFFC9DCF0),
     ("clip_translate_plain", 0x22FFFFFF, 0x22000000),
     // —— 弹出菜单 ——
-    ("popup_panel", 0xF524242A, 0xF7F8FA),
+    // 浅色值必须带 FF alpha：少写一个字节 alpha 变 00，浅色模式菜单背景会全透明。
+    ("popup_panel", 0xF524242A, 0xFFF7F8FA),
     ("popup_border", 0x30FFFFFF, 0x30000000),
     ("popup_hover", 0x2EFFFFFF, 0x1E000000),
     // —— 开始菜单 ——
@@ -337,6 +338,16 @@ mod tests {
             assert!(gdi_argb(name, true).is_some(), "浅色取值失败: {name}");
         }
         assert!(gdi_argb("not-a-gdi-token", false).is_none());
+    }
+
+    #[test]
+    fn gdi_colors_have_nonzero_alpha() {
+        // 8 位 AARRGGBB 里少写 alpha 字节会变成 0x00——完全透明，
+        // 界面上表现为「底材消失」（浅色菜单背景全透明即此笔误）。
+        for &(name, dark, light) in GDI_COLORS {
+            assert!(dark & 0xFF00_0000 != 0, "GDI 色深色缺 alpha: {name} = {dark:#010X}");
+            assert!(light & 0xFF00_0000 != 0, "GDI 色浅色缺 alpha: {name} = {light:#010X}");
+        }
     }
 
     #[test]

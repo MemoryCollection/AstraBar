@@ -1,7 +1,8 @@
 //! 运行中程序枚举：给 Dock 补上「任务栏按钮」那一半。
 //!
 //! 规则贴近系统任务栏：只留可见、有标题、非工具窗、非 cloaked 的顶层窗口；
-//! 按 **进程** 分组（微信多开各占一格，和托盘侧的去重口径一致）；
+//! **同一应用的多个窗口合并成一格**（槽位里图标叠放，左键单击弹菜单选窗口）；
+//! 微信多开每个实例（主进程）各占一格，保留各自的快照头像；
 //! 图标走 `app_icons::resolve`（exe → 包应用 AUMID → 窗口图标），点击切到该窗口，
 //! 前台时最小化。
 
@@ -32,12 +33,17 @@ use crate::render::IconBitmap;
 /// Dock 上最多摆几个程序图标，超出的不显示（槽位有限，托盘侧还要留位置）。
 pub const WINDOW_MAX: usize = 10;
 
-/// 一个程序在 Dock 上的一格：一个进程 + 它的一组顶层窗口（z 序靠前的在前）。
-/// 固定项（pinned）即使没在运行也占一格，hwnds 为空，点击时启动 exe。
+/// 一个应用在 Dock 上的一格：同一应用（exe）的多个顶层窗口合并在这里。
+/// hwnds / titles 一一对应（EnumWindows 的 z 序，靠前的在前），多窗口时图标叠放，
+/// 左键单击弹菜单选窗口。固定项（pinned）即使没在运行也占一格，hwnds 为空，
+/// 点击时启动 exe。
 pub struct WinApp {
+    /// 图标与微信头像归属的进程：普通程序取首个窗口的 pid，微信取主实例 pid。
     pub pid: u32,
     pub exe: PathBuf,
     pub hwnds: Vec<HWND>,
+    /// 与 hwnds 一一对应的窗口标题，窗口选择菜单用。
+    pub titles: Vec<String>,
     pub title: String,
     /// 这一格里是否有窗口正处于前台，绘制底部指示点用。
     pub active: bool,
@@ -55,6 +61,25 @@ impl WinApp {
         exe_key(&self.exe)
     }
 
+    /// 同一应用的多个窗口是否叠在一格里（绘制叠放图示 + 左键弹选择菜单）。
+    pub fn has_multiple_windows(&self) -> bool {
+        self.hwnds.len() > 1
+    }
+}
+
+/// 槽位归并键：普通程序按 exe 全路径归并同一应用的多个窗口；
+/// 微信多开每个实例是独立进程，按主实例 pid 分开保留各自头像。
+fn slot_key(exe: &Path, pid: u32) -> String {
+    if crate::wechat_icons::is_wechat_exe(exe) {
+        format!("wechat:{pid}")
+    } else {
+        let key = exe_key(exe);
+        if key.is_empty() {
+            format!("pid:{pid}")
+        } else {
+            key
+        }
+    }
 }
 
 /// 固定项按 exe 全路径比对，大小写无关（Windows 路径不区分大小写）。
@@ -74,9 +99,9 @@ use std::collections::HashSet;
 /// 重新扫一遍窗口，就地更新列表并复用已有图标。返回 true 表示需要重绘。
 ///
 /// `pinned` 是用户固定到 Dock 的 exe 路径（顺序即显示顺序）。固定项即使没在运行
-/// 也占一格；已在运行的固定程序只显示一格（不会「启动器 + 任务按钮」双份）。
-/// `tray_pids` 是「托盘与运行格去重」下托盘已占用的 PID：这些进程在源头就不加载
-/// 成运行格（不是先加载再隐藏），按 PID 精确匹配，微信多开各实例互不影响。
+/// 也占一格；已在运行的固定程序把命中的那格标成 pinned（不会「启动器 + 任务按钮」双份）。
+/// `tray_pids` 是「托盘与运行格去重」下托盘已占用的 PID：这些进程的窗口在源头就
+/// 不加载成运行格（不是先加载再隐藏），按 PID 精确匹配，微信多开各实例互不影响。
 pub fn refresh_windows(
     list: &mut Vec<WinApp>,
     pinned: &[String],
@@ -110,29 +135,36 @@ pub fn refresh_windows(
         if title.is_empty() {
             continue;
         }
-        if let Some(app) = fresh.iter_mut().find(|a| a.pid == pid) {
+        // exe 路径对活进程永不变化。旧格还含这个窗口就说明它一直活着，直接认旧 exe——
+        // 省掉每 200ms 对每个运行程序 OpenProcess + QueryFullProcessImageNameW 的一次查询。
+        let exe = list
+            .iter()
+            .find(|o| o.hwnds.contains(&hwnd))
+            .map(|o| o.exe.clone())
+            .unwrap_or_else(|| process_exe(pid).unwrap_or_default());
+        // 微信多开按主实例 pid 分槽；普通程序同一 exe 的窗口都并进一格。
+        let slot_pid = if crate::wechat_icons::is_wechat_exe(&exe) {
+            crate::wechat_icons::canonical_pid(pid)
+        } else {
+            pid
+        };
+        let key = slot_key(&exe, slot_pid);
+        if let Some(app) = fresh
+            .iter_mut()
+            .find(|a| slot_key(&a.exe, a.pid) == key)
+        {
             app.hwnds.push(hwnd);
+            app.titles.push(title);
             continue;
         }
         if fresh.len() >= WINDOW_MAX {
             break;
         }
-        // exe 路径对活进程永不变化。旧格还有窗口活着就说明这个 PID
-        // 没有被系统回收复用，直接认旧 exe——省掉每 200ms 对每个运行程序
-        // OpenProcess + QueryFullProcessImageNameW 的一次查询。
-        // PID 被复用（旧窗口全灭）时走不到这个分支，仍然重新查询，不会认错图标。
-        let exe = list
-            .iter()
-            .find(|o| {
-                o.pid == pid
-                    && o.hwnds.iter().any(|h| unsafe { IsWindow(Some(*h)).as_bool() })
-            })
-            .map(|o| o.exe.clone())
-            .unwrap_or_else(|| process_exe(pid).unwrap_or_default());
         fresh.push(WinApp {
-            pid,
+            pid: slot_pid,
             exe,
             hwnds: vec![hwnd],
+            titles: vec![title.clone()],
             title,
             active: false,
             icon: None,
@@ -163,6 +195,7 @@ pub fn refresh_windows(
                 pid: 0,
                 exe,
                 hwnds: Vec::new(),
+                titles: Vec::new(),
                 title,
                 active: false,
                 icon: None,
@@ -192,7 +225,8 @@ pub fn refresh_windows(
     let mut head: Vec<WinApp> = pool.drain(..pinned_count).collect();
     let mut tail: Vec<WinApp> = Vec::with_capacity(pool.len());
     for old in list.iter().filter(|a| !a.pinned) {
-        if let Some(pos) = pool.iter().position(|a| a.pid == old.pid) {
+        let old_key = slot_key(&old.exe, old.pid);
+        if let Some(pos) = pool.iter().position(|a| slot_key(&a.exe, a.pid) == old_key) {
             tail.push(pool.remove(pos));
         }
     }
@@ -200,15 +234,17 @@ pub fn refresh_windows(
     head.extend(tail);
     let mut fresh = head;
 
-    // 图标按进程复用：多开每个 pid 一格，必须先按 pid 认回自己的旧格；
-    // 找不到再按 exe 兜底（固定启动器 pid=0 只能按路径找）。
-    // 关键：多开的两个实例 exe key 相同，若像以前那样 old.icon.take()，
-    // 第二格会命中同一个旧槽位、拿到 None 且继承 icon_tried=true，从此永远黑图。
-    // 这里用 try_clone 让每格都有一份独立位图，旧格仍留着图标给下一个实例。
+    // 图标按槽位复用：先按归并键认回自己的旧格（普通程序 exe 路径、微信主实例 pid），
+    // 再按 exe 路径兜底（固定启动器 pid=0 只能按路径找）。不按 PID 兜底：
+    // PID 被系统回收给新程序时会把上一个程序的图标挂到新程序上。
+    // 关键：旧格仍留着图标给下一个实例，这里用 try_clone 让每格都有独立位图，
+    // 不 take() 旧位图——否则同一个旧槽位被多格命中时后续格会拿到 None 且继承
+    // icon_tried=true，从此永远黑图。
     for app in fresh.iter_mut() {
+        let key = slot_key(&app.exe, app.pid);
         let reuse = list
             .iter()
-            .position(|o| o.pid != 0 && o.pid == app.pid)
+            .position(|o| slot_key(&o.exe, o.pid) == key)
             .or_else(|| list.iter().position(|o| o.key() == app.key()));
         // 微信实例的头像签名：换账号/重新备份后头像文件变了，图标必须跟着重建。
         // 非微信程序直接给空签名，不必每个格都去查进程。
@@ -255,6 +291,7 @@ pub fn refresh_windows(
         || list.iter().zip(fresh.iter()).any(|(a, b)| {
             a.pid != b.pid
                 || a.title != b.title
+                || a.titles != b.titles
                 || a.hwnds != b.hwnds
                 || a.active != b.active
                 || a.pinned != b.pinned
@@ -343,6 +380,11 @@ pub fn open_task_manager() {
     let _ = unsafe {
         ShellExecuteW(None, None, PCWSTR(exe.as_ptr()), None, None, SW_SHOWNORMAL)
     };
+}
+
+/// 把指定窗口切到前台（多窗口格子左键菜单选中后调用）。
+pub fn activate_window(hwnd: HWND) {
+    activate(hwnd);
 }
 
 /// 前台锁会挡住 SetForegroundWindow：先把自己的输入队列挂到当前前台线程上再切，

@@ -1,11 +1,13 @@
 use super::*;
 
-/// WinApp 不能直接 Clone（IconBitmap 不实现 Clone），右键菜单只需要一个轻量快照。
+/// WinApp 不能直接 Clone（IconBitmap 不实现 Clone），菜单只需要一个轻量快照。
 pub struct AppMenuInfo {
     pub title: String,
     pub exe: String,
     pub pinned: bool,
     pub hwnds: Vec<HWND>,
+    /// 与 hwnds 一一对应的窗口标题（多窗口格子的左键选择菜单用）。
+    pub titles: Vec<String>,
 }
 
 pub trait MenuSnapshot {
@@ -19,6 +21,7 @@ impl MenuSnapshot for Option<&apps::WinApp> {
             exe: a.exe.to_string_lossy().to_string(),
             pinned: a.pinned,
             hwnds: a.hwnds.clone(),
+            titles: a.titles.clone(),
         })
     }
 }
@@ -37,16 +40,55 @@ pub fn show_window_menu(
         app.title.clone()
     };
     let pin_label = if app.pinned { "从 Dock 取消固定" } else { "固定到 Dock" };
+    let close_label = if app.hwnds.len() > 1 { "关闭所有窗口" } else { "关闭窗口" };
     let lines = vec![
         MenuLine::Item(if title.is_empty() { "程序" } else { &title }.to_string()),
         MenuLine::Separator,
-        MenuLine::Item(if app.hwnds.is_empty() { "启动程序" } else { "关闭窗口" }.to_string()),
+        MenuLine::Item(if app.hwnds.is_empty() { "启动程序" } else { close_label }.to_string()),
         MenuLine::Item(pin_label.to_string()),
         MenuLine::Item("打开文件所在位置".to_string()),
         MenuLine::Separator,
         MenuLine::Item("任务管理器".to_string()),
     ];
     menu.show(cursor_screen(), &monitor, lines);
+}
+
+/// 把菜单标题截到指定字数，超出加省略号（单行菜单宽度有限）。
+fn clamp_label(text: &str, max_chars: usize) -> String {
+    if text.chars().count() > max_chars {
+        text.chars().take(max_chars).collect::<String>() + "…"
+    } else {
+        text.to_string()
+    }
+}
+
+/// 多窗口应用格左键单击：列出该应用的每个窗口，点选后切到对应窗口。
+/// 菜单项下标与 app.hwnds 一一对应（没有分隔行）。
+pub fn show_window_picker(
+    menu: &mut popup_menu::PopupMenu,
+    monitor: win32_overlay::Monitor,
+    app: &AppMenuInfo,
+    anchor: (i32, i32),
+) {
+    use popup_menu::MenuLine;
+    let lines: Vec<MenuLine> = app
+        .hwnds
+        .iter()
+        .enumerate()
+        .map(|(i, _)| {
+            let raw = app.titles.get(i).map(String::as_str).unwrap_or("");
+            let label = if raw.trim().is_empty() {
+                format!("窗口 {}", i + 1)
+            } else {
+                clamp_label(raw.trim(), 24)
+            };
+            MenuLine::Item(label)
+        })
+        .collect();
+    if lines.is_empty() {
+        return;
+    }
+    menu.show(anchor, &monitor, lines);
 }
 
 /// 自绘菜单的落点执行（下标与 show_window_menu 的 lines 一一对应）。
@@ -76,7 +118,9 @@ pub fn apply_window_menu_action(
             let key = app.exe.trim().to_lowercase();
             if app.pinned {
                 cfg.pinned.retain(|p| p.trim().to_lowercase() != key);
-            } else if !key.is_empty() {
+            } else if !key.is_empty()
+                && !cfg.pinned.iter().any(|p| p.trim().to_lowercase() == key)
+            {
                 cfg.pinned.push(app.exe.clone());
             }
             if let Err(e) = cfg.save() {

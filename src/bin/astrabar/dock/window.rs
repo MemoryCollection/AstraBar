@@ -113,6 +113,12 @@ impl DockWindow {
         self.width = want;
         self.x = self.monitor_left + (self.monitor_width - want) / 2;
         place_overlay(self.hwnd, self.x, self.y, want, self.metrics.dock_height);
+        // 槽位数变了，plan 下标和槽位的对应关系整体平移；旧的悬停/放大进度
+        // 留在原下标上会让另一格莫名放大错位，这里直接清空重来。
+        self.hover = None;
+        self.hover_kind = None;
+        self.target = [0.0; SLOT_MAX];
+        self.progress = [0.0; SLOT_MAX];
         true
     }
 

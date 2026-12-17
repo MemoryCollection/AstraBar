@@ -351,6 +351,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
         start_cfg: start_menu::StartConfig::load(),
         menu,
         menu_app: None,
+        menu_pick: None,
         win_hook,
         event_hooks,
         // None = 钩子就绪、启动首帧等事件/兜底触发；钩子失败时退回立即全扫的轮询语义。

@@ -29,13 +29,11 @@ fn frame(title: &str, dark_css: &str, light_css: &str, body: &str, w: u32, h: u3
 
 fn main() {
     let settings = css_from(include_str!("../../settings-ui/src/style.rs"));
-    let quick = css_from(include_str!("../../quick-panel/src/style.rs"));
     let calendar = css_from(include_str!("../../calendar-app/src/style.rs"));
     // 用真实注入路径（含 COMMON_STYLE 的标题栏/滚动条样式），和线上一致。
+    // 快速设置已改为 Win32/GDI+ 自绘子进程，不再有 CSS 样式表，不进这份镜像。
     let sd = astrabar_ui_style::with_local(settings);
     let sl = astrabar_ui_style::with_local_mode(settings, true);
-    let qd = astrabar_ui_style::with_local(quick);
-    let ql = astrabar_ui_style::with_local_mode(quick, true);
     let cd = astrabar_ui_style::with_local(calendar);
     let cl = astrabar_ui_style::with_local_mode(calendar, true);
 
@@ -71,27 +69,6 @@ fn main() {
   </div>
 </div>"#;
 
-    let quick_body = r#"
-<div class="app">
-  <div class="title-row"><b style="font-size:16px">快速设置</b><button class="icon-btn">×</button></div>
-  <div class="grid2">
-    <div class="card"><div>☀ 亮度 <span>90%</span></div><input type="range" min="0" max="100" value="90" style="width:100%"></div>
-    <div class="card"><div>🔊 音量 <span>90%</span></div><input type="range" min="0" max="100" value="90" style="width:100%"></div>
-  </div>
-  <div class="section"><div>⚡ 电源模式 <span>已接电源 · 100%</span></div>
-    <div class="seg"><button>最佳能效</button><button>平衡</button><button class="on">最佳性能</button></div>
-  </div>
-  <div class="section"><div>📶 Wi-Fi <span>xadj31-scg-102</span></div>
-    <div class="net-list">
-      <div class="net">▥ xadj31-scg-102 <span>已连接 90%</span></div>
-      <div class="net">▥ TP-LINK_EF44 <span>🔒 80%</span></div>
-      <div class="net">▥ 谷恒簇 <span>🔒 60%</span></div>
-      <div class="net">▥ Xiaomi_201 <span>🔒 40%</span></div>
-    </div>
-  </div>
-  <div class="hint">正在扫描 Wi-Fi...</div>
-</div>"#;
-
     let calendar_body = r#"
 <div class="app">
   <div class="head"><b>星坞 日历</b><span>● 同步成功 · 1 条日程 / 0 条任务 · 同步于 12-13 20:12</span></div>
@@ -116,10 +93,8 @@ iframe{{border:0;display:block;background:#fff}}
 <h3>浅色主题静态镜像（左：现状深色　右：转换后浅色）</h3>
 {}
 {}
-{}
 "#,
         frame("日历", &cd, &cl, calendar_body, 1000, 560),
-        frame("快速设置", &qd, &ql, quick_body, 500, 680),
         frame("设置 · 常规（自绘标题栏）", &sd, &sl, settings_body, 1000, 720),
     );
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/light-preview.html");

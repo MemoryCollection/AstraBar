@@ -15,10 +15,8 @@ use std::path::Path;
 const CSS_STYLESHEETS: &[&str] = &[
     "src/apps/ui-common/src/lib.rs",
     "src/apps/settings-ui/src/style.rs",
-    "src/apps/quick-panel/src/style.rs",
     "src/apps/calendar-app/src/style.rs",
     "src/apps/mail-app/src/view.rs",
-    "src/apps/quick-panel/src/pages/mod.rs",
 ];
 
 const GDI_PANEL_DRAWS: &[&str] = &[

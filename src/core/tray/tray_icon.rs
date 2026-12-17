@@ -141,6 +141,39 @@ pub unsafe fn rasterize_icon(hicon: isize, target: u32) -> Result<IconPixels, St
     Ok(downsample_bgra(&big, big_w as u32, big_h as u32, target))
 }
 
+/// HICON 的原生边长（color 位图的宽；纯掩码图标取 mask 高度的一半）。
+/// 供「按原生尺寸栅格化、不缩放」的调用方探测目标尺寸。
+pub unsafe fn icon_native_size(hicon: isize) -> Option<u32> {
+    if hicon == 0 {
+        return None;
+    }
+    let hi = HICON(hicon as *mut core::ffi::c_void);
+    let mut info = ICONINFO::default();
+    if GetIconInfo(hi, &mut info).is_err() {
+        return None;
+    }
+    let _guard = BitmapGuard {
+        mask: info.hbmMask,
+        color: info.hbmColor,
+    };
+    let probe = if info.hbmColor.0.is_null() { info.hbmMask } else { info.hbmColor };
+    let mut bm = BITMAP::default();
+    if GetObjectW(
+        HGDIOBJ(probe.0 as *mut core::ffi::c_void),
+        std::mem::size_of::<BITMAP>() as i32,
+        Some(&mut bm as *mut BITMAP as *mut core::ffi::c_void),
+    ) <= 0
+    {
+        return None;
+    }
+    let w = bm.bmWidth.max(1);
+    let mut h = bm.bmHeight.max(1);
+    if info.hbmColor.0.is_null() {
+        h /= 2; // mask 上下两半：上半 XOR、下半 AND
+    }
+    Some(w.max(h) as u32)
+}
+
 fn downsample_bgra(src: &[u8], sw: u32, sh: u32, target: u32) -> IconPixels {
     let dw = target.max(1);
     let dh = target.max(1);

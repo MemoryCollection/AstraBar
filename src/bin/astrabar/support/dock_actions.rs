@@ -32,6 +32,8 @@ pub enum DockClick {
     ShowDesktop,
     /// 快速设置面板：anchor_x = 该格屏幕中心的 x，bottom_y = 面板下沿应贴的 y（Dock 上沿留一点缝）。
     QuickPanel { anchor_x: i32, bottom_y: i32 },
+    /// 多窗口应用格：左键单击弹出窗口选择菜单，index 是 shared.windows 下标。
+    WindowPicker { index: usize },
 }
 
 pub fn dock_click(
@@ -69,6 +71,10 @@ pub fn dock_click(
         SlotKind::ShowDesktop => return DockClick::ShowDesktop,
         SlotKind::Window(index) => {
             if let Some(app) = shared.windows.get(index) {
+                if app.has_multiple_windows() {
+                    // 同应用多个窗口并在一格：左键弹出窗口选择菜单。
+                    return DockClick::WindowPicker { index };
+                }
                 apps::toggle(app);
             }
         }

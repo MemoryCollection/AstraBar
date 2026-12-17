@@ -25,16 +25,24 @@ impl AppState {
         if let Some(result) = self.menu.handle(hwnd, msg, wparam, lparam) {
             if let Some(index) = self.menu.take_click() {
                 diag::log("menu", format!("click index={} msg=0x{:x}", index, msg));
-                let app = self.menu_app.take();
-                if let (Some(app), Some(index)) = (app, Some(index)) {
-                    diag::log(
-                        "menu",
-                        format!("action index={} exe={} pinned={}", index, app.exe, app.pinned),
-                    );
-                    apply_window_menu_action(
-                        index, &app, &mut self.dock_cfg, &self.tx, &self.tray_list,
-                    );
-                    diag::log("menu", format!("action index={} done", index));
+                if let Some(hwnds) = self.menu_pick.take() {
+                    // 多窗口格子的左键选择菜单：切到选中的那个窗口。
+                    if let Some(&target) = hwnds.get(index) {
+                        apps::activate_window(target);
+                    }
+                    self.menu_app = None;
+                } else {
+                    let app = self.menu_app.take();
+                    if let (Some(app), Some(index)) = (app, Some(index)) {
+                        diag::log(
+                            "menu",
+                            format!("action index={} exe={} pinned={}", index, app.exe, app.pinned),
+                        );
+                        apply_window_menu_action(
+                            index, &app, &mut self.dock_cfg, &self.tx, &self.tray_list,
+                        );
+                        diag::log("menu", format!("action index={} done", index));
+                    }
                 }
             }
             return Some(result);
@@ -230,6 +238,29 @@ impl AppState {
                         quick_panel_spawn::open_quick_panel(anchor_x, bottom_y)
                     }
                     DockClick::ShowDesktop => show_desktop(),
+                    DockClick::WindowPicker { index } => {
+                        let info = self.shared.windows.get(index).cloned_slot();
+                        let monitor = self
+                            .docks
+                            .iter()
+                            .find(|d| d.hwnd == hwnd)
+                            .map(|dock| {
+                                let m = dock.metrics;
+                                win32_overlay::Monitor {
+                                    left: dock.monitor_left,
+                                    top: dock.monitor_top,
+                                    right: dock.monitor_left + dock.monitor_width,
+                                    bottom: dock.monitor_bottom,
+                                    dpi: (m.scale * 96.0).round() as u32,
+                                }
+                            });
+                        if let (Some(info), Some(monitor)) = (info, monitor) {
+                            show_window_picker(&mut self.menu, monitor, &info, cursor_screen());
+                            self.menu_pick = Some(info.hwnds.clone());
+                            self.menu_app = None;
+                            self.kick_popup_timer();
+                        }
+                    }
                 }
                 Some(LRESULT(0))
             }

@@ -37,9 +37,11 @@ pub struct AppState {
     /// 开始菜单窗口与固定应用配置。
     pub start_menu: start_menu::StartMenuWindow,
     pub start_cfg: start_menu::StartConfig,
-    /// 自绘右键菜单（运行中程序格）与当前目标快照。
+    /// 自绘右键菜单（运行中程序格 / 多窗口选择菜单）与当前目标快照。
     pub menu: popup_menu::PopupMenu,
     pub menu_app: Option<AppMenuInfo>,
+    /// 左键窗口选择菜单对应的窗口句柄（与菜单项下标一一对应）。
+    pub menu_pick: Option<Vec<HWND>>,
     /// Win 键钩子；持有到进程退出，Drop 时补齐按下/抬起账本。
     pub win_hook: Option<win_key_hook::WinKeyHook>,
     /// 窗口事件钩子：运行程序列表/前台变化事件驱动，替代 200ms 全量轮询。

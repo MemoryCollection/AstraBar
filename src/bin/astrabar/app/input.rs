@@ -50,6 +50,7 @@ impl AppState {
         icon_table,
         menu,
         menu_app,
+        menu_pick,
         tx,
         translate_cfg,
         ..
@@ -76,6 +77,7 @@ impl AppState {
                             };
                             show_window_menu(menu, monitor, &info);
                             *menu_app = Some(info);
+                            *menu_pick = None;
                             // menu/menu_app 正被借走，这里只能直呼字段，
                             // 不能走 &self 的 kick_popup_timer（借用冲突）。
                             let _ = unsafe { SetTimer(Some(self.start_menu.hwnd), TIMER_POPUP, 60, None) };

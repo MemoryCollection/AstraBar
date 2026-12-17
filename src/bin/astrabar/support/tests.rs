@@ -52,6 +52,31 @@ mod tests {
     }
 
     #[test]
+    fn icon_clone_keeps_pixels_after_original_dropped() {
+        // 回归：GdipCloneImage 对 scan0 外部位图只共享原像素指针，原图释放后
+        // 克隆会读到被回收复用的内存（图标花掉/显示成别的程序图标）。
+        let _ = crate::render::gdiplus_startup();
+        let pixels = astrabar::core::tray::IconPixels {
+            width: 2,
+            height: 2,
+            rgba: vec![0xFF, 0x00, 0x00, 0xFF].repeat(4),
+        };
+        let original = crate::render::IconBitmap::new(&pixels).expect("create icon");
+        let clone = original.try_clone().expect("clone icon");
+        drop(original);
+        // 用同尺寸缓冲冲刷堆，逼旧实现悬垂的 scan0 被覆盖。
+        let mut churn: Vec<Vec<u8>> = (0..64).map(|_| vec![0xAA; 16]).collect();
+        churn[0][0] = 0xBB;
+        let mut argb = 0u32;
+        let st = unsafe {
+            windows::Win32::Graphics::GdiPlus::GdipBitmapGetPixel(clone.bitmap, 0, 0, &mut argb)
+        };
+        assert_eq!(st.0, 0);
+        assert_eq!(argb, 0xFFFF_0000, "克隆位图必须保留自己的红色像素");
+        drop(churn);
+    }
+
+    #[test]
     pub fn dock_dedupe_ignores_unknown_tray_pid() {
         // pid 未知不能按 exe 猜，否则会误伤多开中没注册托盘图标的实例。
         let tray = vec![dock_tray(0, "C:\\WeChat.exe"), dock_tray(200, "C:\\WeChat.exe")];

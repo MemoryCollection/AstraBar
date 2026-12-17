@@ -15,7 +15,7 @@ use crate::render::{Canvas, Fonts};
 use crate::win32_overlay::{create_overlay_window, Monitor};
 
 const MENU_MAX_W: i32 = 360;
-const MENU_MAX_H: i32 = 320;
+const MENU_MAX_H: i32 = 520;
 const ITEM_H: f32 = 34.0;
 const PAD: f32 = 8.0;
 const SEP_H: f32 = 9.0;
@@ -55,7 +55,13 @@ impl PopupMenu {
     pub fn new(dpi: u32, proc: WNDPROC) -> Result<Self, Box<dyn std::error::Error>> {
         let hwnd = create_overlay_window(0, 0, 1, 1, proc)?;
         let scale = (dpi.max(48) as f32 / 96.0).clamp(0.75, 3.0);
-        let canvas = Canvas::new(hwnd, MENU_MAX_W, MENU_MAX_H)?;
+        // 画布按缩放后的最大尺寸分配：菜单宽高都是物理像素，画布必须装得下，
+        // 否则文字/条目会画到 DIB 外面被裁掉。
+        let canvas = Canvas::new(
+            hwnd,
+            (MENU_MAX_W as f32 * scale).round() as i32,
+            (MENU_MAX_H as f32 * scale).round() as i32,
+        )?;
         let fonts = Fonts::new(scale)?;
         let _ = unsafe { ShowWindow(hwnd, SW_HIDE) };
         Ok(Self {
@@ -85,11 +91,31 @@ impl PopupMenu {
                 max_text = max_text.max(self.canvas.measure_text(label, self.fonts.body, self.fonts.format));
             }
         }
-        self.width = (max_text + 40.0 * s).round() as i32;
-        self.height = (self.lines.iter().map(|l| match l {
-            MenuLine::Item(_) => ITEM_H,
-            MenuLine::Separator => SEP_H,
-        }).sum::<f32>() + PAD * 2.0).round() as i32;
+        // 宽高都是物理像素：measure_text 出来的宽度已经含缩放，纵向行高/内边距
+        // 是设计值，必须乘 scale。任一维超出画布/屏幕都要夹住，否则菜单窗口比
+        // 面板底材大（文字画到窗口外）或 DIB 装不下被裁。
+        let max_text_w = max_text + 40.0 * s;
+        let design_h = self
+            .lines
+            .iter()
+            .map(|l| match l {
+                MenuLine::Item(_) => ITEM_H,
+                MenuLine::Separator => SEP_H,
+            })
+            .sum::<f32>()
+            + PAD * 2.0;
+        let raw_h = design_h * s;
+        let avail_w = ((monitor.right - monitor.left) as f32 - 16.0).max(120.0 * s);
+        let avail_h = ((monitor.bottom - monitor.top) as f32 - 16.0).max(80.0 * s);
+        self.width = max_text_w
+            .min(avail_w)
+            .min(self.canvas.width as f32)
+            .max(120.0 * s)
+            .round() as i32;
+        self.height = raw_h
+            .min(avail_h)
+            .min(self.canvas.height as f32)
+            .round() as i32;
         crate::diag::log(
             "menu",
             format!(
